@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>继续教育管理后台 · 山东艺术学院</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <img src="logo.png" alt="">
+      <div>
+        <b>继续教育</b>
+        <span>管理后台 v0.1</span>
+      </div>
+    </div>
+    <nav id="nav">
+      <a data-m="overview" class="on">概览</a>
+      <a data-m="contents">内容管理</a>
+      <a data-m="projects">项目管理</a>
+      <a data-m="orders">订单核对</a>
+      <a data-m="classes">分班管理</a>
+      <a data-m="roles">权限管理</a>
+      <a data-m="stats">统计报表</a>
+    </nav>
+    <div class="side-foot">
+      <div class="who">李康 · 超级管理员</div>
+      <div class="tip">演示数据 · 未接后端</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <h1 id="mtitle">概览</h1>
+      <div class="top-right">
+        <span class="badge" id="pendingBadge">待审核 1</span>
+        <span class="avatar">李</span>
+      </div>
+    </header>
+    <section id="view" class="view"></section>
+  </main>
+</div>
+
+<div class="mask" id="mask"></div>
+<div class="modal" id="modal"></div>
+<div class="toast" id="toast"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
