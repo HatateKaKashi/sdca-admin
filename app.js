@@ -1,8 +1,8 @@
 /* 继续教育管理后台 · 演示版（纯前端 + 假数据） */
 const D = window.DATA;
-const S = { m: 'overview', orderTab: '全部', kw: '', contentStatus: '全部', projectCat: '全部' };
+const S = { m: 'overview', orderTab: '全部', kw: '', contentStatus: '全部', projectCat: '全部', caseCat: '全部' };
 
-const CATS = ['成人教育', '山艺夜校', '银龄学堂', '美育学堂', '研修培训', '艺术考级', '艺术研学'];
+const CATS = ['成人教育', '山艺夜校', '银龄学堂', '美育学堂', '研修培训', '艺术考级', '艺术研学', '语言培训'];
 const SITES = ['济南A', '济南B', '济南C'];
 const STS = ['待确认', '待审核', '待分班', '已分班', '已关闭'];
 const SC = { 待确认: '', 待审核: '', 待分班: 'assign', 已分班: 'done', 已关闭: 'closed' };
@@ -122,6 +122,36 @@ function viewProjects() {
   </div>`;
 }
 
+/* ---------------- 培训案例 ---------------- */
+function viewCases() {
+  const list = (D.cases || []).filter(c => S.caseCat === '全部' || c.cat === S.caseCat);
+  const totalPeople = (D.cases || []).reduce((s, c) => s + Number(c.people || 0), 0);
+  return `
+  <div class="filters">
+    <span class="chip ${S.caseCat === '全部' ? 'on' : ''}" data-ccat="全部">全部</span>
+    ${CATS.map(c => `<span class="chip ${S.caseCat === c ? 'on' : ''}" data-ccat="${c}">${c}</span>`).join('')}
+    <button class="btn primary small" data-newcase>+ 新建案例</button>
+  </div>
+  <div class="card" style="padding:0;overflow:hidden">
+    <div style="padding:14px 18px" class="muted">共 ${list.length} 个案例，累计参培 ${totalPeople} 人。案例由已结束的项目生成，学员端显示「报名已截止」，报名按钮置灰。</div>
+    <table class="tbl">
+      <thead><tr><th>案例名称</th><th>板块</th><th>参培人数</th><th>截止</th><th>课时</th><th>价格</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody>
+      ${list.map(c => `<tr>
+        <td>${esc(c.name)}</td>
+        <td class="muted">${esc(c.cat)}</td>
+        <td class="num">${c.people}</td>
+        <td class="muted num">${esc(c.deadline)}</td>
+        <td class="muted">${esc(c.hours)}</td>
+        <td class="num">¥${c.price}</td>
+        <td><span class="st closed">已结束</span></td>
+        <td nowrap><span class="link" data-editcase="${c.id}">编辑</span> · <span class="link" data-delcase="${c.id}">删除</span></td>
+      </tr>`).join('') || '<tr><td colspan="8" class="emptystate">没有案例</td></tr>'}
+      </tbody>
+    </table>
+  </div>`;
+}
+
 /* ---------------- 订单核对 ---------------- */
 function viewOrders() {
   const list = D.orders.filter(o => S.orderTab === '全部' || o.st === S.orderTab);
@@ -232,10 +262,11 @@ function viewStats() {
   const totalAmount = D.orders.filter(o => o.st !== '已关闭').reduce((a, o) => a + Number(String(o.amount).replace(/[^\d.]/g, '')), 0);
 
   return `
-  <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
+  <div class="kpis" style="grid-template-columns:repeat(4,1fr)">
     <div class="kpi"><span>订单总数</span><b>${D.orders.length}</b></div>
     <div class="kpi"><span>应收金额</span><b>¥${totalAmount}</b></div>
     <div class="kpi"><span>注册学员</span><b>${D.users.length}</b></div>
+    <div class="kpi"><span>案例参培人次</span><b>${(D.cases || []).reduce((a, c) => a + Number(c.people || 0), 0)}<em>${(D.cases || []).length} 个案例</em></b></div>
   </div>
 
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
@@ -270,7 +301,7 @@ function viewStats() {
 }
 
 /* ---------------- 渲染 ---------------- */
-const TITLES = { overview: '概览', contents: '内容管理', projects: '项目管理', orders: '订单核对', classes: '分班管理', roles: '权限管理', stats: '统计报表' };
+const TITLES = { overview: '概览', contents: '内容管理', projects: '项目管理', cases: '培训案例', orders: '订单核对', classes: '分班管理', roles: '权限管理', stats: '统计报表' };
 
 function render() {
   $('#mtitle').textContent = TITLES[S.m];
@@ -282,6 +313,7 @@ function render() {
   if (S.m === 'overview') html = viewOverview();
   else if (S.m === 'contents') html = viewContents();
   else if (S.m === 'projects') html = viewProjects();
+  else if (S.m === 'cases') html = viewCases();
   else if (S.m === 'orders') html = viewOrders();
   else if (S.m === 'classes') html = viewClasses();
   else if (S.m === 'roles') html = viewRoles();
@@ -291,7 +323,7 @@ function render() {
 
 /* ---------------- 交互 ---------------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-m],[data-jump],[data-otab],[data-cfilter],[data-pcat],[data-order],[data-confirm],[data-reject],[data-assign],[data-newproject],[data-editproject],[data-newcontent],[data-editcontent],[data-close]');
+  const t = e.target.closest('[data-m],[data-jump],[data-otab],[data-cfilter],[data-pcat],[data-ccat],[data-order],[data-confirm],[data-reject],[data-assign],[data-newproject],[data-editproject],[data-newcontent],[data-editcontent],[data-newcase],[data-editcase],[data-delcase],[data-close]');
   if (!t) return;
 
   if (t.dataset.m) { S.m = t.dataset.m; S.kw = ''; render(); return; }
@@ -299,6 +331,7 @@ document.addEventListener('click', e => {
   if (t.dataset.otab) { S.orderTab = t.dataset.otab; render(); return; }
   if (t.dataset.cfilter) { S.contentStatus = t.dataset.cfilter; render(); return; }
   if (t.dataset.pcat) { S.projectCat = t.dataset.pcat; render(); return; }
+  if (t.dataset.ccat) { S.caseCat = t.dataset.ccat; render(); return; }
 
   if (t.dataset.order) { showOrder(t.dataset.order); return; }
   if (t.dataset.confirm) { confirmPay(t.dataset.confirm); return; }
@@ -308,6 +341,9 @@ document.addEventListener('click', e => {
   if (t.dataset.editproject) { showProject(t.dataset.editproject); return; }
   if (t.dataset.newcontent) { showContent(null); return; }
   if (t.dataset.editcontent) { showContent(t.dataset.editcontent); return; }
+  if (t.dataset.newcase) { showCase(null); return; }
+  if (t.dataset.editcase) { showCase(t.dataset.editcase); return; }
+  if (t.dataset.delcase) { delCase(t.dataset.delcase); return; }
   if (t.hasAttribute('data-close')) { closeModal(); return; }
 });
 
@@ -432,6 +468,58 @@ function showProject(id) {
     render();
     toast(p ? '已保存' : '已新建项目');
   };
+}
+
+/* 案例表单 */
+function showCase(id) {
+  const c = id ? (D.cases || []).filter(x => x.id === id)[0] : null;
+  openModal(`
+    <h3>${c ? '编辑案例' : '新建案例'}</h3>
+    <div class="grid2">
+      <div class="field"><label>案例名称</label><input id="csName" value="${c ? esc(c.name) : ''}" placeholder="例：齐鲁非遗写生营（2026 春季）"></div>
+      <div class="field"><label>板块</label><select id="csCat">${CATS.map(x => `<option ${c && c.cat === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+      <div class="field"><label>参培人数</label><input id="csPeople" type="number" value="${c ? c.people : ''}"></div>
+      <div class="field"><label>价格（元）</label><input id="csPrice" type="number" value="${c ? c.price : ''}"></div>
+      <div class="field"><label>原报名截止</label><input id="csDl" type="date" value="${c ? c.deadline : ''}"></div>
+      <div class="field"><label>课时</label><input id="csHours" value="${c ? esc(c.hours) : '32 课时 · 16 周'}"></div>
+      <div class="field" style="grid-column:1/-1"><label>培训地点</label><input id="csSite" value="${c ? esc(c.site) : '济南A · 历下校区 A305'}"></div>
+    </div>
+    <div class="rejectbox" style="background:var(--fill);border-color:var(--line);color:var(--sub)">案例在学员端只读展示：显示「报名已截止」，报名按钮置灰，不接支付与订单。</div>
+    <div class="acts"><button class="btn" data-close>取消</button><button class="btn primary" id="csSave">保存</button></div>
+  `);
+  $('#csSave').onclick = () => {
+    const name = $('#csName').value.trim();
+    const people = Number($('#csPeople').value || 0);
+    if (!name) { toast('请填写案例名称'); return; }
+    if (!people) { toast('请填写参培人数'); return; }
+    const payload = {
+      name, cat: $('#csCat').value, people,
+      price: Number($('#csPrice').value || 0),
+      deadline: $('#csDl').value || '2026-06-30',
+      hours: $('#csHours').value, site: $('#csSite').value,
+      status: '已结束'
+    };
+    if (c) Object.assign(c, payload);
+    else {
+      D.cases = D.cases || [];
+      D.cases.unshift(Object.assign({
+        id: 'cs' + (D.cases.length + 1), cover: 'assets/opera.jpg',
+        minOpen: 10, brief: ['（待补充案例介绍）'], teachers: [], lessons: []
+      }, payload));
+    }
+    closeModal();
+    render();
+    toast(c ? '已保存' : '已新建案例');
+  };
+}
+
+function delCase(id) {
+  const c = (D.cases || []).filter(x => x.id === id)[0];
+  if (!c) return;
+  if (!window.confirm('删除案例「' + c.name + '」？学员端首页与案例列表会同步消失。')) return;
+  D.cases = D.cases.filter(x => x.id !== id);
+  render();
+  toast('已删除案例');
 }
 
 /* 内容表单 */
