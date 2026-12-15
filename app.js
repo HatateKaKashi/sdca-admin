@@ -1,0 +1,473 @@
+/* 继续教育管理后台 · 演示版（纯前端 + 假数据） */
+const D = window.DATA;
+const S = { m: 'overview', orderTab: '全部', kw: '', contentStatus: '全部', projectCat: '全部' };
+
+const CATS = ['成人教育', '山艺夜校', '银龄学堂', '美育学堂', '研修培训', '艺术考级', '艺术研学'];
+const SITES = ['济南A', '济南B', '济南C'];
+const STS = ['待确认', '待审核', '待分班', '已分班', '已关闭'];
+const SC = { 待确认: '', 待审核: '', 待分班: 'assign', 已分班: 'done', 已关闭: 'closed' };
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('on'), 1600);
+}
+
+function openModal(html) {
+  $('#modal').innerHTML = html;
+  $('#modal').classList.add('on');
+  $('#mask').classList.add('on');
+}
+function closeModal() {
+  $('#modal').classList.remove('on');
+  $('#mask').classList.remove('on');
+}
+$('#mask').addEventListener('click', closeModal);
+
+function badge(st) {
+  return '<span class="st ' + (SC[st] || '') + '">' + st + '</span>';
+}
+
+/* ---------------- 概览 ---------------- */
+function viewOverview() {
+  const waitAudit = D.orders.filter(o => o.st === '待审核').length;
+  const waitAssign = D.orders.filter(o => o.st === '待分班').length;
+  const waitPay = D.orders.filter(o => o.st === '待确认').length;
+  const amount = D.orders.filter(o => o.st !== '已关闭').reduce((s, o) => s + Number(String(o.amount).replace(/[^\d.]/g, '')), 0);
+
+  const todo = D.orders.filter(o => o.st === '待审核' || o.st === '待分班' || o.st === '待确认').slice(0, 6);
+
+  return `
+  <div class="kpis">
+    <div class="kpi"><span>待审核截图</span><b>${waitAudit}<em>需今天处理</em></b></div>
+    <div class="kpi"><span>待分班</span><b>${waitAssign}</b></div>
+    <div class="kpi"><span>待付款确认</span><b>${waitPay}</b></div>
+    <div class="kpi"><span>在招项目 / 应收</span><b>${D.projects.length}<em>¥${amount}</em></b></div>
+  </div>
+
+  <div class="card">
+    <div class="row-head"><h2>今日待办</h2><button class="btn small" data-jump="orders">去订单核对</button></div>
+    <table class="tbl">
+      <thead><tr><th>订单号</th><th>学员</th><th>项目</th><th>金额</th><th>状态</th><th>提交</th><th></th></tr></thead>
+      <tbody>
+      ${todo.map(o => `<tr>
+        <td class="muted num">${o.id}</td>
+        <td>${esc(o.student ? o.student.name : '李明')}</td>
+        <td>${esc(o.name)}</td>
+        <td class="num">${esc(o.amount)}</td>
+        <td>${badge(o.st)}</td>
+        <td class="muted">${esc(o.time || '刚刚')}</td>
+        <td><span class="link" data-order="${o.id}">处理</span></td>
+      </tr>`).join('') || '<tr><td colspan="7" class="muted">暂无待办</td></tr>'}
+      </tbody>
+    </table>
+  </div>`;
+}
+
+/* ---------------- 内容管理 ---------------- */
+function viewContents() {
+  const list = D.contents.filter(c => S.contentStatus === '全部' || c.status === S.contentStatus);
+  return `
+  <div class="filters">
+    ${['全部', '公告', '新闻'].map(v => `<span class="chip ${S.contentStatus === v ? 'on' : ''}" data-cfilter="${v}">${v}</span>`).join('')}
+    <span class="search"><input placeholder="搜标题" data-search="content" value="${esc(S.kw)}"></span>
+    <button class="btn primary small" data-newcontent>+ 新建内容</button>
+  </div>
+  <div class="card" style="padding:0;overflow:hidden">
+    <table class="tbl">
+      <thead><tr><th>标题</th><th>栏目</th><th>类型</th><th>浏览</th><th>日期</th><th>操作</th></tr></thead>
+      <tbody>
+      ${list.map(c => `<tr>
+        <td>${esc(c.title)}</td>
+        <td class="muted">${esc(c.cat)}</td>
+        <td>${c.status === '新闻' ? '<span class="st done">新闻</span>' : '<span class="st">公告</span>'}</td>
+        <td class="muted num">${c.views}</td>
+        <td class="muted num">${esc(c.date)}</td>
+        <td><span class="link" data-editcontent="${c.id}">编辑</span></td>
+      </tr>`).join('') || '<tr><td colspan="6" class="emptystate">没有内容</td></tr>'}
+      </tbody>
+    </table>
+  </div>`;
+}
+
+/* ---------------- 项目管理 ---------------- */
+function viewProjects() {
+  const list = D.projects.filter(p => S.projectCat === '全部' || p.cat === S.projectCat);
+  return `
+  <div class="filters">
+    <span class="chip ${S.projectCat === '全部' ? 'on' : ''}" data-pcat="全部">全部</span>
+    ${CATS.map(c => `<span class="chip ${S.projectCat === c ? 'on' : ''}" data-pcat="${c}">${c}</span>`).join('')}
+    <button class="btn primary small" data-newproject>+ 新建项目</button>
+  </div>
+  <div class="card" style="padding:0;overflow:hidden">
+    <table class="tbl">
+      <thead><tr><th>项目名称</th><th>分类</th><th>教学点</th><th>价格</th><th>报名截止</th><th>课时</th><th>操作</th></tr></thead>
+      <tbody>
+      ${list.map(p => `<tr>
+        <td>${esc(p.name)}</td>
+        <td class="muted">${esc(p.cat)}</td>
+        <td class="muted">${esc(p.site)}</td>
+        <td class="num">¥${p.price}</td>
+        <td class="muted num">${esc(p.deadline)}</td>
+        <td class="muted">${esc(p.hours)}</td>
+        <td><span class="link" data-editproject="${p.id}">编辑</span></td>
+      </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>`;
+}
+
+/* ---------------- 订单核对 ---------------- */
+function viewOrders() {
+  const list = D.orders.filter(o => S.orderTab === '全部' || o.st === S.orderTab);
+  return `
+  <div class="filters">
+    <span class="chip ${S.orderTab === '全部' ? 'on' : ''}" data-otab="全部">全部</span>
+    ${STS.map(s => `<span class="chip ${S.orderTab === s ? 'on' : ''}" data-otab="${s}">${s}</span>`).join('')}
+    <span class="search"><input placeholder="搜订单号 / 学员" data-search="order" value="${esc(S.kw)}"></span>
+  </div>
+  <div class="card" style="padding:0;overflow:hidden">
+    <table class="tbl">
+      <thead><tr><th>订单号</th><th>学员</th><th>项目</th><th>金额</th><th>状态</th><th>付款说明</th><th>提交</th><th>操作</th></tr></thead>
+      <tbody>
+      ${list.map(o => `<tr>
+        <td class="muted num">${o.id}</td>
+        <td>${esc(o.student ? o.student.name : '李明')}<br><span class="muted" style="font-size:11px">${esc(o.student ? o.student.phone : '156****6792')}</span></td>
+        <td>${esc(o.name)}</td>
+        <td class="num">${esc(o.amount)}</td>
+        <td>${badge(o.st)}</td>
+        <td class="muted">${esc(o.pay || '—')}${o.reject ? '<br><span style="color:#8A3A3A;font-size:11px">驳回：' + esc(o.reject) + '</span>' : ''}</td>
+        <td class="muted num">${esc(o.time || '刚刚')}</td>
+        <td nowrap>
+          <span class="link" data-order="${o.id}">截图</span>
+          ${o.st === '待审核' ? ' · <span class="link" data-confirm="' + o.id + '">确认收款</span> · <span class="link" data-reject="' + o.id + '">驳回</span>' : ''}
+        </td>
+      </tr>`).join('') || '<tr><td colspan="8" class="emptystate">没有订单</td></tr>'}
+      </tbody>
+    </table>
+  </div>`;
+}
+
+/* ---------------- 分班管理 ---------------- */
+function viewClasses() {
+  const wait = D.orders.filter(o => o.st === '待分班');
+  return `
+  <div class="card" style="margin-bottom:16px">
+    <div class="row-head"><h2>待分班订单（${wait.length}）</h2></div>
+    <table class="tbl">
+      <thead><tr><th>订单号</th><th>学员</th><th>项目</th><th>提交</th><th>分配到班级</th><th></th></tr></thead>
+      <tbody>
+      ${wait.map(o => `<tr>
+        <td class="muted num">${o.id}</td>
+        <td>${esc(o.student ? o.student.name : '李明')}</td>
+        <td>${esc(o.name)}</td>
+        <td class="muted num">${esc(o.time || '刚刚')}</td>
+        <td>
+          <select data-assignsel="${o.id}" style="border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12px;font-family:inherit">
+            ${D.classes.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}
+          </select>
+        </td>
+        <td><button class="btn small primary" data-assign="${o.id}">确认分班</button></td>
+      </tr>`).join('') || '<tr><td colspan="6" class="emptystate">没有待分班订单</td></tr>'}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card" style="padding:0;overflow:hidden">
+    <div style="padding:16px 18px"><b>班级列表</b></div>
+    <table class="tbl">
+      <thead><tr><th>班级</th><th>班主任</th><th>人数</th><th>时间</th><th>地点</th><th>进度</th></tr></thead>
+      <tbody>
+      ${D.classes.map(c => `<tr>
+        <td>${esc(c.name)}</td>
+        <td>${esc(c.teacher)}</td>
+        <td class="num">${c.people}</td>
+        <td class="muted">${esc(c.time)}</td>
+        <td class="muted">${esc(c.room)}</td>
+        <td class="muted num">${c.prog}/${c.total}</td>
+      </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>`;
+}
+
+/* ---------------- 权限管理 ---------------- */
+function viewRoles() {
+  return `
+  <div class="roles">
+    ${D.roles.map(r => `<div class="role-card">
+      <b>${esc(r.name)}</b>
+      <div class="who">${esc(r.who)}</div>
+      <div class="perms">${D.perms.map(p => `<span class="p ${r.perms.indexOf(p) > -1 ? '' : 'off'}">${p}</span>`).join('')}</div>
+    </div>`).join('')}
+  </div>
+  <div class="card" style="margin-top:16px;padding:0;overflow:hidden">
+    <table class="tbl">
+      <thead><tr><th>成员</th><th>角色</th><th>可操作模块</th><th>状态</th></tr></thead>
+      <tbody>
+      ${D.roles.map(r => `<tr>
+        <td>${esc(r.who)}</td>
+        <td class="muted">${esc(r.name)}</td>
+        <td class="muted">${r.perms.join(' / ')}</td>
+        <td><span class="st done">启用</span></td>
+      </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>
+  <div class="rejectbox" style="margin-top:16px;background:var(--fill);border-color:var(--line);color:var(--sub)">
+    提审前要落实：收款核对、分班、内容发布三个权限至少各有一个真实负责人；权限名单由甲方书面确认，不能由开发方代填。
+  </div>`;
+}
+
+/* ---------------- 统计 ---------------- */
+function viewStats() {
+  const catCount = CATS.map(c => ({ c, n: D.projects.filter(p => p.cat === c).length }));
+  const byStatus = STS.map(s => ({ s, n: D.orders.filter(o => o.st === s).length }));
+  const maxN = Math.max(1, ...catCount.map(x => x.n));
+  const totalAmount = D.orders.filter(o => o.st !== '已关闭').reduce((a, o) => a + Number(String(o.amount).replace(/[^\d.]/g, '')), 0);
+
+  return `
+  <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
+    <div class="kpi"><span>订单总数</span><b>${D.orders.length}</b></div>
+    <div class="kpi"><span>应收金额</span><b>¥${totalAmount}</b></div>
+    <div class="kpi"><span>注册学员</span><b>${D.users.length}</b></div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+    <div class="card">
+      <div class="row-head"><h2>各板块在招项目数</h2></div>
+      <div class="bars">
+        ${catCount.map(x => `<div class="bar-row"><span>${x.c}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round(x.n / maxN * 100)}%"></div></div><em>${x.n}</em></div>`).join('')}
+      </div>
+    </div>
+    <div class="card">
+      <div class="row-head"><h2>订单状态分布</h2></div>
+      <div class="bars">
+        ${byStatus.map(x => `<div class="bar-row"><span>${x.s}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round(x.n / Math.max(1, D.orders.length) * 100)}%"></div></div><em>${x.n}</em></div>`).join('')}
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px;padding:0;overflow:hidden">
+    <table class="tbl">
+      <thead><tr><th>学员</th><th>手机号</th><th>订单数</th><th>累计金额</th><th>最近提交</th></tr></thead>
+      <tbody>
+      ${D.users.map(u => `<tr>
+        <td>${esc(u.name)}</td>
+        <td class="muted">${esc(u.phone)}</td>
+        <td class="num">${u.orders}</td>
+        <td class="num">¥${u.amount}</td>
+        <td class="muted num">${esc(u.last)}</td>
+      </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>`;
+}
+
+/* ---------------- 渲染 ---------------- */
+const TITLES = { overview: '概览', contents: '内容管理', projects: '项目管理', orders: '订单核对', classes: '分班管理', roles: '权限管理', stats: '统计报表' };
+
+function render() {
+  $('#mtitle').textContent = TITLES[S.m];
+  const pending = D.orders.filter(o => o.st === '待审核').length;
+  $('#pendingBadge').textContent = '待审核 ' + pending;
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.m === S.m));
+
+  let html = '';
+  if (S.m === 'overview') html = viewOverview();
+  else if (S.m === 'contents') html = viewContents();
+  else if (S.m === 'projects') html = viewProjects();
+  else if (S.m === 'orders') html = viewOrders();
+  else if (S.m === 'classes') html = viewClasses();
+  else if (S.m === 'roles') html = viewRoles();
+  else html = viewStats();
+  $('#view').innerHTML = html;
+}
+
+/* ---------------- 交互 ---------------- */
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-m],[data-jump],[data-otab],[data-cfilter],[data-pcat],[data-order],[data-confirm],[data-reject],[data-assign],[data-newproject],[data-editproject],[data-newcontent],[data-editcontent],[data-close]');
+  if (!t) return;
+
+  if (t.dataset.m) { S.m = t.dataset.m; S.kw = ''; render(); return; }
+  if (t.dataset.jump) { S.m = t.dataset.jump; render(); return; }
+  if (t.dataset.otab) { S.orderTab = t.dataset.otab; render(); return; }
+  if (t.dataset.cfilter) { S.contentStatus = t.dataset.cfilter; render(); return; }
+  if (t.dataset.pcat) { S.projectCat = t.dataset.pcat; render(); return; }
+
+  if (t.dataset.order) { showOrder(t.dataset.order); return; }
+  if (t.dataset.confirm) { confirmPay(t.dataset.confirm); return; }
+  if (t.dataset.reject) { showReject(t.dataset.reject); return; }
+  if (t.dataset.assign) { assignOrder(t.dataset.assign); return; }
+  if (t.dataset.newproject) { showProject(null); return; }
+  if (t.dataset.editproject) { showProject(t.dataset.editproject); return; }
+  if (t.dataset.newcontent) { showContent(null); return; }
+  if (t.dataset.editcontent) { showContent(t.dataset.editcontent); return; }
+  if (t.hasAttribute('data-close')) { closeModal(); return; }
+});
+
+document.addEventListener('input', e => {
+  const s = e.target.dataset.search;
+  if (s === 'order') { S.kw = e.target.value; filterOrders(e.target.value); }
+});
+
+function filterOrders(kw) {
+  // 局部重排，不重新渲染整个模块，避免输入框失焦
+  const rows = Array.from(document.querySelectorAll('.tbl tbody tr'));
+  rows.forEach(tr => {
+    const txt = tr.textContent;
+    tr.style.display = !kw || txt.indexOf(kw) > -1 ? '' : 'none';
+  });
+}
+
+/* 订单详情 */
+function showOrder(id) {
+  const o = D.orders.filter(x => x.id === id)[0];
+  if (!o) return;
+  const shots = (o.shots || []).map((s, i) => `<div class="shot">付款截图 ${i + 1}<br><span style="font-size:11px">（演示占位，真版读云存储）</span></div>`).join('') || '<div class="muted">学员尚未上传截图</div>';
+  openModal(`
+    <h3>订单 ${o.id}</h3>
+    <div class="grid2">
+      <div class="field"><label>项目</label><div>${esc(o.name)}</div></div>
+      <div class="field"><label>金额</label><div>${esc(o.amount)}</div></div>
+      <div class="field"><label>学员</label><div>${esc(o.student ? o.student.name : '李明')} · ${esc(o.student ? o.student.phone : '156****6792')}</div></div>
+      <div class="field"><label>状态</label><div>${badge(o.st)}</div></div>
+    </div>
+    ${o.student ? `<div class="field"><label>报名信息</label><div class="muted">${esc(o.student.idType || '居民身份证')} ${esc(o.student.idNo || '')} · ${esc(o.student.edu || '')} · 来源：${esc((o.student.sources || []).join('、'))}</div></div>` : ''}
+    <div class="field"><label>付款截图</label><div class="shots">${shots}</div></div>
+    ${o.reject ? `<div class="rejectbox">上次驳回原因：${esc(o.reject)}</div>` : ''}
+    <div class="acts">
+      <button class="btn" data-close>关闭</button>
+      ${o.st === '待审核' ? `<button class="btn danger" data-reject="${o.id}">驳回</button><button class="btn primary" data-confirm="${o.id}">确认收款</button>` : ''}
+    </div>
+  `);
+}
+
+function confirmPay(id) {
+  const o = D.orders.filter(x => x.id === id)[0];
+  if (!o) return;
+  o.st = '待分班';
+  o.pay = '收款已确认 ' + new Date().toISOString().slice(0, 10);
+  o.reject = '';
+  closeModal();
+  render();
+  toast('已确认收款，订单转入待分班');
+}
+
+function showReject(id) {
+  openModal(`
+    <h3>驳回付款截图</h3>
+    <div class="field"><label>驳回原因（学员端会看到）</label>
+      <textarea id="rejectTxt" placeholder="例如：截图未显示交易单号与付款时间，请重新上传清晰截图"></textarea>
+    </div>
+    <div class="acts">
+      <button class="btn" data-close>取消</button>
+      <button class="btn primary" id="doReject">确认驳回</button>
+    </div>
+  `);
+  $('#doReject').onclick = () => {
+    const txt = $('#rejectTxt').value.trim();
+    if (!txt) { toast('请填写驳回原因'); return; }
+    const o = D.orders.filter(x => x.id === id)[0];
+    o.st = '待确认';
+    o.reject = txt;
+    o.shots = [];
+    o.pay = '待上传付款截图';
+    closeModal();
+    render();
+    toast('已驳回，学员需重新上传截图');
+  };
+}
+
+function assignOrder(id) {
+  const sel = document.querySelector('[data-assignsel="' + id + '"]');
+  const cid = sel ? sel.value : '';
+  const cls = D.classes.filter(c => c.id === cid)[0];
+  const o = D.orders.filter(x => x.id === id)[0];
+  if (!cls || !o) return;
+  o.st = '已分班';
+  o.cls = cls.name;
+  cls.people += 1;
+  render();
+  toast('已分入 ' + cls.name);
+}
+
+/* 项目表单 */
+function showProject(id) {
+  const p = id ? D.projects.filter(x => x.id === id)[0] : null;
+  openModal(`
+    <h3>${p ? '编辑项目' : '新建项目'}</h3>
+    <div class="grid2">
+      <div class="field"><label>项目名称</label><input id="pName" value="${p ? esc(p.name) : ''}"></div>
+      <div class="field"><label>分类</label><select id="pCat">${CATS.map(c => `<option ${p && p.cat === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+      <div class="field"><label>教学点</label><select id="pSite">${SITES.map(s => `<option ${p && p.site === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+      <div class="field"><label>价格（元）</label><input id="pPrice" type="number" value="${p ? p.price : ''}"></div>
+      <div class="field"><label>报名截止</label><input id="pDl" type="date" value="${p ? p.deadline : ''}"></div>
+      <div class="field"><label>课时</label><input id="pHours" value="${p ? esc(p.hours) : '32 课时 · 16 周'}"></div>
+    </div>
+    <div class="acts"><button class="btn" data-close>取消</button><button class="btn primary" id="pSave">保存</button></div>
+  `);
+  $('#pSave').onclick = () => {
+    const name = $('#pName').value.trim();
+    if (!name) { toast('请填写项目名称'); return; }
+    const payload = {
+      name, cat: $('#pCat').value, site: $('#pSite').value,
+      price: Number($('#pPrice').value || 0), deadline: $('#pDl').value || '2027-01-01',
+      hours: $('#pHours').value
+    };
+    if (p) Object.assign(p, payload);
+    else {
+      D.projects.unshift(Object.assign({
+        id: 'p' + (D.projects.length + 1), year: '2026', cover: 'assets/opera.jpg',
+        room: '济南历下校区 A305', minOpen: 15, pub: new Date().toISOString().slice(0, 10),
+        brief: ['（待补充项目介绍）'], teachers: [], lessons: []
+      }, payload));
+    }
+    closeModal();
+    render();
+    toast(p ? '已保存' : '已新建项目');
+  };
+}
+
+/* 内容表单 */
+function showContent(id) {
+  const c = id ? D.contents.filter(x => x.id === id)[0] : null;
+  openModal(`
+    <h3>${c ? '编辑内容' : '新建内容'}</h3>
+    <div class="grid2">
+      <div class="field"><label>标题</label><input id="cTitle" value="${c ? esc(c.title) : ''}"></div>
+      <div class="field"><label>栏目</label><input id="cCat" value="${c ? esc(c.cat) : '招生通知'}"></div>
+      <div class="field"><label>类型</label><select id="cStatus"><option ${c && c.status === '公告' ? 'selected' : ''}>公告</option><option ${c && c.status === '新闻' ? 'selected' : ''}>新闻</option></select></div>
+      <div class="field"><label>日期</label><input id="cDate" type="date" value="${c ? c.date : new Date().toISOString().slice(0, 10)}"></div>
+    </div>
+    <div class="field"><label>正文（每段一行，后台发布后小程序原生渲染）</label>
+      <textarea id="cBody" style="min-height:200px">${c ? esc(c.body.join('\n')) : ''}</textarea>
+    </div>
+    <div class="acts"><button class="btn" data-close>取消</button><button class="btn primary" id="cSave">保存</button></div>
+  `);
+  $('#cSave').onclick = () => {
+    const title = $('#cTitle').value.trim();
+    if (!title) { toast('请填写标题'); return; }
+    const payload = {
+      title, cat: $('#cCat').value || '招生通知', status: $('#cStatus').value,
+      date: $('#cDate').value, body: $('#cBody').value.split('\n').filter(Boolean)
+    };
+    if (c) Object.assign(c, payload);
+    else {
+      D.contents.unshift(Object.assign({
+        id: 'n' + (D.contents.length + 1), views: 0, list: true,
+        news: payload.status === '新闻'
+      }, payload));
+    }
+    closeModal();
+    render();
+    toast(c ? '已保存' : '已发布');
+  };
+}
+
+render();
