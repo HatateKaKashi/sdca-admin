@@ -10,6 +10,69 @@ const SC = { 待确认: '', 待审核: '', 待分班: 'assign', 已分班: 'done
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+/* ---- 本地持久化 + 登录门（v0.2，未接后端前的过渡方案） ---- */
+const STORE_KEY = 'sdca-admin-v1';
+const AUTH_KEY = 'sdca-admin-auth';
+const DEMO_PASS = 'sdca2026';
+const AUTH_HOURS = 12;
+
+const Store = {
+  ready: false,
+  at: '',
+  load() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (!raw) { this.ready = true; return false; }
+      const s = JSON.parse(raw);
+      ['projects', 'orders', 'contents', 'cases'].forEach(k => { if (Array.isArray(s[k])) D[k] = s[k]; });
+      this.at = s.at || '';
+      this.ready = true;
+      return true;
+    } catch (e) {
+      console.error('[store] 读取失败', e);
+      this.ready = true;
+      return false;
+    }
+  },
+  save() {
+    if (!this.ready) return;
+    try {
+      const d = new Date();
+      const p = n => String(n).padStart(2, '0');
+      const at = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        v: 1, at, projects: D.projects, orders: D.orders, contents: D.contents, cases: D.cases
+      }));
+      this.at = at;
+      paintStoreTip();
+    } catch (e) {
+      console.error('[store] 写入失败', e);
+      const tip = $('#saveTip');
+      if (tip) { tip.textContent = '本地保存失败：' + e.message; tip.style.color = '#B3261E'; }
+    }
+  },
+  reset() { localStorage.removeItem(STORE_KEY); }
+};
+
+function paintStoreTip() {
+  const tip = $('#saveTip');
+  if (!tip) return;
+  tip.style.color = '';
+  tip.textContent = Store.at ? '本地已保存 · ' + Store.at : '演示数据 · 未接后端';
+}
+
+const Auth = {
+  ok() {
+    try { const a = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); return !!(a && a.exp > Date.now()); } catch (e) { return false; }
+  },
+  login(user, pass) {
+    if (pass !== DEMO_PASS) return false;
+    localStorage.setItem(AUTH_KEY, JSON.stringify({ u: user || 'admin', exp: Date.now() + AUTH_HOURS * 3600 * 1000 }));
+    return true;
+  },
+  logout() { localStorage.removeItem(AUTH_KEY); }
+};
+
 function toast(msg) {
   const t = $('#toast');
   t.textContent = msg;
@@ -319,6 +382,8 @@ function render() {
   else if (S.m === 'roles') html = viewRoles();
   else html = viewStats();
   $('#view').innerHTML = html;
+  Store.save();
+  paintStoreTip();
 }
 
 /* ---------------- 交互 ---------------- */
@@ -558,4 +623,51 @@ function showContent(id) {
   };
 }
 
-render();
+/* ---------------- 启动：登录门 → 读本机数据 → 渲染 ---------------- */
+function bindSideLinks() {
+  const out = document.querySelector('#logoutLink');
+  const rst = document.querySelector('#resetLink');
+  if (out) out.onclick = () => { Auth.logout(); toast('已退出登录'); setTimeout(() => location.reload(), 700); };
+  if (rst) rst.onclick = () => {
+    if (!confirm('清空本机保存的演示数据并恢复初始数据，确定吗？')) return;
+    Store.reset();
+    setTimeout(() => location.reload(), 100);
+  };
+}
+
+function enterApp() {
+  const gate = document.querySelector('#gate');
+  if (gate) gate.classList.remove('on');
+  const restored = Store.load();
+  paintStoreTip();
+  render();
+  bindSideLinks();
+  if (restored) toast('已恢复本机保存的数据');
+}
+
+function bindGate() {
+  const gate = document.querySelector('#gate');
+  const pwd = document.querySelector('#gatePwd');
+  const tipEl = document.querySelector('#gateTip');
+  const submit = () => {
+    const user = (document.querySelector('#gateUser').value || '').trim() || 'admin';
+    if (Auth.login(user, pwd.value)) {
+      tipEl.classList.remove('err');
+      tipEl.textContent = '演示口令 sdca2026 · 正式版接入学校统一账号体系';
+      enterApp();
+    } else {
+      tipEl.classList.add('err');
+      tipEl.textContent = '口令不正确，请重新输入（演示口令 sdca2026）';
+      pwd.value = '';
+      pwd.focus();
+    }
+  };
+  gate.classList.add('on');
+  document.querySelector('#gateBtn').onclick = submit;
+  pwd.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+  bindSideLinks();
+  setTimeout(() => pwd.focus(), 50);
+}
+
+if (Auth.ok()) enterApp();
+else bindGate();
