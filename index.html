@@ -13,7 +13,7 @@
       <img src="logo.png" alt="">
       <div>
         <b>继续教育</b>
-        <span>管理后台 v0.1</span>
+        <span>管理后台 v0.2</span>
       </div>
     </div>
     <nav id="nav">
@@ -28,7 +28,11 @@
     </nav>
     <div class="side-foot">
       <div class="who">李康 · 超级管理员</div>
-      <div class="tip">演示数据 · 未接后端</div>
+      <div class="tip" id="saveTip">演示数据 · 未接后端</div>
+      <div class="side-links">
+        <a id="logoutLink">退出登录</a>
+        <a id="resetLink">重置演示数据</a>
+      </div>
     </div>
   </aside>
 
@@ -47,6 +51,18 @@
 <div class="mask" id="mask"></div>
 <div class="modal" id="modal"></div>
 <div class="toast" id="toast"></div>
+
+<div class="gate" id="gate">
+  <div class="gatebox">
+    <img class="gatelogo" src="logo.png" alt="">
+    <div class="gatetitle">继续教育管理后台</div>
+    <div class="gatesub">山东艺术学院 · 招生办</div>
+    <input id="gateUser" class="gateinput" value="admin" placeholder="账号">
+    <input id="gatePwd" class="gateinput" type="password" placeholder="口令">
+    <button id="gateBtn" class="gatebtn">登录</button>
+    <div id="gateTip" class="gatetip">演示口令 sdca2026 · 正式版接入学校统一账号体系</div>
+  </div>
+</div>
 
 <script src="data.js"></script>
 <script src="app.js"></script>
