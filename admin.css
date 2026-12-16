@@ -110,3 +110,21 @@ nav a.on{color:var(--red); border-left-color:var(--red); background:var(--softre
 .role-card .p.off{opacity:.4; text-decoration:line-through}
 
 .emptystate{padding:60px 0; text-align:center; color:var(--faint); font-size:13px}
+
+/* ---- 登录门 + 本地持久化（v0.2） ---- */
+.side-foot .side-links{margin-top:8px; display:flex; gap:10px}
+.side-foot .side-links a{cursor:pointer; color:var(--sub); text-decoration:none}
+.side-foot .side-links a:hover{color:var(--red)}
+
+.gate{position:fixed; inset:0; background:#F7F5F2; display:none; align-items:center; justify-content:center; z-index:2000}
+.gate.on{display:flex}
+.gatebox{width:320px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:28px 26px; text-align:center}
+.gatelogo{width:56px; height:56px; border-radius:50%; object-fit:contain; margin-bottom:12px}
+.gatetitle{font-size:16px; font-weight:600; color:var(--ink)}
+.gatesub{font-size:12px; color:var(--faint); margin:6px 0 20px}
+.gateinput{display:block; width:100%; box-sizing:border-box; height:38px; margin-bottom:10px; padding:0 12px; border:1px solid var(--line); border-radius:6px; font-size:13px; background:#fff}
+.gateinput:focus{outline:none; border-color:var(--red)}
+.gatebtn{width:100%; height:40px; margin-top:4px; background:var(--red); color:#fff; border:none; border-radius:6px; font-size:14px; cursor:pointer}
+.gatebtn:hover{filter:brightness(.94)}
+.gatetip{font-size:11px; color:var(--faint); margin-top:14px; line-height:1.6}
+.gatetip.err{color:#B3261E}
