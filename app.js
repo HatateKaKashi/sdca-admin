@@ -676,8 +676,8 @@ function viewSite() {
             <option value="article" ${type === 'article' ? 'selected' : ''}>跳文章</option>
           </select>
           <div class="btarget">
-            <button type="button" class="btn small" data-bpick="${i}">更换</button>
             <span class="btname" id="bName${i}" data-id="${esc(target)}" data-kind="${type}">${esc(type === 'none' ? '不需要选择' : targetName(type, target))}</span>
+            <button type="button" class="btn small" data-bpick="${i}">更换</button>
             ${target ? '<span class="link" data-bclear="${i}">清除</span>' : ''}
           </div>
         </div>
