@@ -169,7 +169,7 @@ nav a.on{color:var(--red); border-left-color:var(--red); background:var(--softre
 /* banner 跳转：已选内容 + 更换 */
 .btarget{display:flex; align-items:center; gap:10px; min-width:0; max-width:700px}
 .btarget .btn{flex:none}
-.btname{font-size:13px; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 1 auto; min-width:0}
+.btname{font-size:13px; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:0 1 auto; min-width:0; max-width:420px}
 .btarget .link{flex:none; white-space:nowrap}
 .btarget.dim .btname{color:var(--faint)}
 .picklist{max-height:320px; overflow:auto; border:1px solid var(--line); border-radius:8px; margin-top:2px}
