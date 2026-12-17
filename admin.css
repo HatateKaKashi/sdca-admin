@@ -97,6 +97,27 @@ nav a.on{color:var(--red); border-left-color:var(--red); background:var(--softre
 .rowline .delrow:hover{color:var(--red)}
 #pTeachers,#csTeachers,#pLessons,#csLessons{margin-bottom:8px}
 
+/* 通用表单字段（modal 之外的站点配置等页面） */
+.field label{display:block; font-size:12px; color:var(--sub); margin-bottom:6px}
+.field input,.field textarea,.field select{width:100%; border:1px solid var(--line); border-radius:6px; padding:9px 11px; font-size:13px; font-family:inherit; outline:none; background:#fff}
+.coveracts .btn{align-self:flex-start; width:auto}
+.qrprev{width:132px; height:132px; object-fit:contain; background:#fff; border:1px solid var(--line); border-radius:6px; flex:none}
+
+/* 站点配置：banner 行 */
+.card.pad{margin-bottom:14px}
+.cardhead{display:flex; align-items:baseline; gap:10px; margin-bottom:14px}
+.cardhead h3{margin:0; font-size:14px}
+.cardhead .muted{font-size:12px; color:var(--faint)}
+.brow{display:grid; grid-template-columns:190px 1fr; gap:14px; align-items:flex-start; padding:12px 0; border-top:1px solid var(--line)}
+.brow:first-child{border-top:none; padding-top:0}
+.bimgwrap{display:flex; flex-direction:column; gap:8px; align-items:flex-start}
+.bimg{width:190px; height:106px; object-fit:cover; border-radius:6px; border:1px solid var(--line); background:var(--fill)}
+.bpath{font-size:11px; color:var(--faint); word-break:break-all}
+.bfields{display:flex; flex-direction:column; gap:8px}
+.bfields input{width:100%; border:1px solid var(--line); border-radius:6px; padding:8px 10px; font-size:13px; font-family:inherit; outline:none}
+.browline{display:grid; grid-template-columns:130px 1fr; gap:8px}
+.browline select{width:100%; border:1px solid var(--line); border-radius:6px; padding:8px 10px; font-size:13px; font-family:inherit; background:#fff; outline:none}
+
 .toast{position:fixed; left:50%; bottom:36px; transform:translateX(-50%); background:#2B2824; color:#fff; font-size:12.5px; padding:10px 18px; border-radius:6px; opacity:0; transition:.2s; pointer-events:none; z-index:80}
 .toast.on{opacity:1}
 
@@ -140,3 +161,7 @@ nav a.on{color:var(--red); border-left-color:var(--red); background:var(--softre
 .gatebtn:hover{filter:brightness(.94)}
 .gatetip{font-size:11px; color:var(--faint); margin-top:14px; line-height:1.6}
 .gatetip.err{color:#B3261E}
+
+/* 收款码两栏 */
+.qrrow{display:grid; grid-template-columns:150px 1fr; gap:18px; align-items:start; border:1px solid var(--line); border-radius:8px; padding:12px; background:#FCFBF9}
+.qrleft{display:flex; flex-direction:column; gap:8px; align-items:flex-start}
