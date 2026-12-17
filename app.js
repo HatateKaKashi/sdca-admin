@@ -54,11 +54,72 @@ const Store = {
   reset() { localStorage.removeItem(STORE_KEY); }
 };
 
+/* ---- 后端接入：有服务就读服务端数据，没有服务回落本机演示数据 ---- */
+const TOK_KEY = 'sdca-admin-tok';
+const Api = {
+  mode: 'local',
+  base: (window.SDCA_API_BASE || '').replace(/\/$/, ''),
+  tok: '',
+  at: '',
+  async call(name, params) {
+    const p = Object.assign({ token: this.tok }, params || {});
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+    let res;
+    try {
+      res = await fetch(this.base + '/' + name, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(p),
+        signal: ctrl ? ctrl.signal : undefined
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+    if (!res.ok) { const e = new Error('HTTP ' + res.status); e.status = res.status; throw e; }
+    const body = await res.json();
+    if (body.code !== 0) { const e = new Error(body.msg || '接口失败'); e.code = body.code; throw e; }
+    return body.data;
+  },
+  async probe() {
+    try { await this.call('ping', {}); this.mode = 'remote'; return true; }
+    catch (e) { this.mode = 'local'; return false; }
+  },
+  restore() {
+    try {
+      const d = JSON.parse(localStorage.getItem(TOK_KEY) || 'null');
+      if (d && d.exp > Date.now()) { this.tok = d.token; return true; }
+    } catch (e) {}
+    return false;
+  },
+  async login(user, pass) {
+    const d = await this.call('adminLogin', { user, pass });
+    this.tok = d.token;
+    localStorage.setItem(TOK_KEY, JSON.stringify({ token: d.token, exp: d.exp, name: d.name }));
+    return d;
+  },
+  async logout() {
+    try { await this.call('adminLogout', {}); } catch (e) {}
+    this.tok = '';
+    localStorage.removeItem(TOK_KEY);
+  },
+  isRemote() { return this.mode === 'remote'; }
+};
+
 function paintStoreTip() {
   const tip = $('#saveTip');
   if (!tip) return;
   tip.style.color = '';
-  tip.textContent = Store.at ? '本地已保存 · ' + Store.at : '演示数据 · 未接后端';
+  if (Api.isRemote()) {
+    tip.textContent = Api.at ? '已连接后端 · ' + String(Api.at).replace('T', ' ').slice(0, 16) : '已连接后端';
+  } else {
+    tip.textContent = (Store.at ? '本地已保存 · ' + Store.at : '演示数据') + ' · 离线';
+  }
+}
+
+function persist() {
+  if (Api.isRemote()) { paintStoreTip(); return; }
+  Store.save();
 }
 
 const Auth = {
@@ -382,7 +443,7 @@ function render() {
   else if (S.m === 'roles') html = viewRoles();
   else html = viewStats();
   $('#view').innerHTML = html;
-  Store.save();
+  persist();
   paintStoreTip();
 }
 
@@ -449,9 +510,22 @@ function showOrder(id) {
   `);
 }
 
-function confirmPay(id) {
+async function confirmPay(id) {
   const o = D.orders.filter(x => x.id === id)[0];
   if (!o) return;
+  if (Api.isRemote()) {
+    try {
+      const r = await Api.call('adminConfirm', { orderId: id });
+      Object.assign(o, r);
+      closeModal();
+      render();
+      toast('已确认收款，订单转入待分班（已写回服务端）');
+    } catch (e) {
+      closeModal();
+      toast('确认失败：' + e.message);
+    }
+    return;
+  }
   o.st = '待分班';
   o.pay = '收款已确认 ' + new Date().toISOString().slice(0, 10);
   o.reject = '';
@@ -471,10 +545,20 @@ function showReject(id) {
       <button class="btn primary" id="doReject">确认驳回</button>
     </div>
   `);
-  $('#doReject').onclick = () => {
+  $('#doReject').onclick = async () => {
     const txt = $('#rejectTxt').value.trim();
     if (!txt) { toast('请填写驳回原因'); return; }
     const o = D.orders.filter(x => x.id === id)[0];
+    if (Api.isRemote()) {
+      try {
+        const r = await Api.call('adminReject', { orderId: id, reason: txt });
+        Object.assign(o, r);
+        closeModal();
+        render();
+        toast('已驳回，学员需重新上传截图（已写回服务端）');
+      } catch (e) { toast('驳回失败：' + e.message); }
+      return;
+    }
     o.st = '待确认';
     o.reject = txt;
     o.shots = [];
@@ -485,12 +569,22 @@ function showReject(id) {
   };
 }
 
-function assignOrder(id) {
+async function assignOrder(id) {
   const sel = document.querySelector('[data-assignsel="' + id + '"]');
   const cid = sel ? sel.value : '';
   const cls = D.classes.filter(c => c.id === cid)[0];
   const o = D.orders.filter(x => x.id === id)[0];
   if (!cls || !o) return;
+  if (Api.isRemote()) {
+    try {
+      const r = await Api.call('adminAssign', { orderId: id, classId: cid });
+      Object.assign(o, r);
+      cls.people = Number(cls.people || 0) + 1;
+      render();
+      toast('已分入 ' + cls.name + '（已写回服务端）');
+    } catch (e) { toast('分班失败：' + e.message); }
+    return;
+  }
   o.st = '已分班';
   o.cls = cls.name;
   cls.people += 1;
@@ -513,7 +607,7 @@ function showProject(id) {
     </div>
     <div class="acts"><button class="btn" data-close>取消</button><button class="btn primary" id="pSave">保存</button></div>
   `);
-  $('#pSave').onclick = () => {
+  $('#pSave').onclick = async () => {
     const name = $('#pName').value.trim();
     if (!name) { toast('请填写项目名称'); return; }
     const payload = {
@@ -521,6 +615,16 @@ function showProject(id) {
       price: Number($('#pPrice').value || 0), deadline: $('#pDl').value || '2027-01-01',
       hours: $('#pHours').value
     };
+    if (Api.isRemote()) {
+      try {
+        const r = await Api.call('adminProjectSave', { item: Object.assign({ id: p ? p.id : null }, payload) });
+        if (p) Object.assign(p, r); else D.projects.unshift(r);
+        closeModal();
+        render();
+        toast(p ? '已保存到服务端' : '已新建项目（服务端）');
+      } catch (e) { toast('保存失败：' + e.message); }
+      return;
+    }
     if (p) Object.assign(p, payload);
     else {
       D.projects.unshift(Object.assign({
@@ -552,7 +656,7 @@ function showCase(id) {
     <div class="rejectbox" style="background:var(--fill);border-color:var(--line);color:var(--sub)">案例在学员端只读展示：显示「报名已截止」，报名按钮置灰，不接支付与订单。</div>
     <div class="acts"><button class="btn" data-close>取消</button><button class="btn primary" id="csSave">保存</button></div>
   `);
-  $('#csSave').onclick = () => {
+  $('#csSave').onclick = async () => {
     const name = $('#csName').value.trim();
     const people = Number($('#csPeople').value || 0);
     if (!name) { toast('请填写案例名称'); return; }
@@ -564,6 +668,16 @@ function showCase(id) {
       hours: $('#csHours').value, site: $('#csSite').value,
       status: '已结束'
     };
+    if (Api.isRemote()) {
+      try {
+        const r = await Api.call('adminCaseSave', { item: Object.assign({ id: c ? c.id : null }, payload) });
+        if (c) Object.assign(c, r); else { D.cases = D.cases || []; D.cases.unshift(r); }
+        closeModal();
+        render();
+        toast(c ? '已保存到服务端' : '已新建案例（服务端）');
+      } catch (e) { toast('保存失败：' + e.message); }
+      return;
+    }
     if (c) Object.assign(c, payload);
     else {
       D.cases = D.cases || [];
@@ -578,10 +692,19 @@ function showCase(id) {
   };
 }
 
-function delCase(id) {
+async function delCase(id) {
   const c = (D.cases || []).filter(x => x.id === id)[0];
   if (!c) return;
   if (!window.confirm('删除案例「' + c.name + '」？学员端首页与案例列表会同步消失。')) return;
+  if (Api.isRemote()) {
+    try {
+      await Api.call('adminCaseDelete', { id });
+      D.cases = D.cases.filter(x => x.id !== id);
+      render();
+      toast('已删除案例（服务端）');
+    } catch (e) { toast('删除失败：' + e.message); }
+    return;
+  }
   D.cases = D.cases.filter(x => x.id !== id);
   render();
   toast('已删除案例');
@@ -603,13 +726,23 @@ function showContent(id) {
     </div>
     <div class="acts"><button class="btn" data-close>取消</button><button class="btn primary" id="cSave">保存</button></div>
   `);
-  $('#cSave').onclick = () => {
+  $('#cSave').onclick = async () => {
     const title = $('#cTitle').value.trim();
     if (!title) { toast('请填写标题'); return; }
     const payload = {
       title, cat: $('#cCat').value || '招生通知', status: $('#cStatus').value,
       date: $('#cDate').value, body: $('#cBody').value.split('\n').filter(Boolean)
     };
+    if (Api.isRemote()) {
+      try {
+        const r = await Api.call('adminContentSave', { item: Object.assign({ id: c ? c.id : null }, payload) });
+        if (c) Object.assign(c, r); else D.contents.unshift(r);
+        closeModal();
+        render();
+        toast(c ? '已保存到服务端' : '已发布到服务端');
+      } catch (e) { toast('保存失败：' + e.message); }
+      return;
+    }
     if (c) Object.assign(c, payload);
     else {
       D.contents.unshift(Object.assign({
@@ -623,37 +756,77 @@ function showContent(id) {
   };
 }
 
-/* ---------------- 启动：登录门 → 读本机数据 → 渲染 ---------------- */
+/* ---------------- 启动：探测后端 → 登录门 → 读数据 → 渲染 ---------------- */
 function bindSideLinks() {
   const out = document.querySelector('#logoutLink');
   const rst = document.querySelector('#resetLink');
-  if (out) out.onclick = () => { Auth.logout(); toast('已退出登录'); setTimeout(() => location.reload(), 700); };
-  if (rst) rst.onclick = () => {
-    if (!confirm('清空本机保存的演示数据并恢复初始数据，确定吗？')) return;
-    Store.reset();
-    setTimeout(() => location.reload(), 100);
+  if (out) out.onclick = async () => {
+    if (Api.isRemote()) await Api.logout(); else Auth.logout();
+    toast('已退出登录');
+    setTimeout(() => location.reload(), 700);
+  };
+  if (rst) rst.onclick = async () => {
+    const msg = Api.isRemote()
+      ? '把服务端演示数据重置回初始状态（订单 5 笔、项目 10 条），确定吗？'
+      : '清空本机保存的演示数据并恢复初始数据，确定吗？';
+    if (!confirm(msg)) return;
+    if (Api.isRemote()) {
+      try { await Api.call('adminReset', {}); toast('服务端数据已重置'); } catch (e) { toast('重置失败：' + e.message); }
+    } else {
+      Store.reset();
+    }
+    setTimeout(() => location.reload(), 900);
   };
 }
 
-function enterApp() {
+async function enterApp() {
   const gate = document.querySelector('#gate');
   if (gate) gate.classList.remove('on');
-  const restored = Store.load();
+
+  if (Api.isRemote()) {
+    try {
+      const snap = await Api.call('adminSnapshot', {});
+      ['projects', 'orders', 'contents', 'cases', 'classes'].forEach(k => { if (Array.isArray(snap[k])) D[k] = snap[k]; });
+      Api.at = snap.at || '';
+    } catch (e) {
+      Api.mode = 'local';
+      toast('后端连接失败，已切回本机演示数据');
+    }
+  }
+
+  if (!Api.isRemote()) {
+    const restored = Store.load();
+    if (restored) setTimeout(() => toast('已恢复本机保存的数据'), 300);
+  }
+
   paintStoreTip();
   render();
   bindSideLinks();
-  if (restored) toast('已恢复本机保存的数据');
 }
 
 function bindGate() {
   const gate = document.querySelector('#gate');
   const pwd = document.querySelector('#gatePwd');
   const tipEl = document.querySelector('#gateTip');
-  const submit = () => {
+  const submit = async () => {
     const user = (document.querySelector('#gateUser').value || '').trim() || 'admin';
+    if (Api.isRemote()) {
+      try {
+        const d = await Api.login(user, pwd.value);
+        tipEl.classList.remove('err');
+        tipEl.textContent = '登录成功：' + d.name + '（' + d.role + '）';
+        enterApp();
+      } catch (e) {
+        tipEl.classList.add('err');
+        tipEl.textContent = e.code === 40101 ? '账号或口令不正确（服务端校验）' : '登录失败：' + e.message;
+        pwd.value = '';
+        pwd.focus();
+      }
+      return;
+    }
     if (Auth.login(user, pwd.value)) {
       tipEl.classList.remove('err');
-      tipEl.textContent = '演示口令 sdca2026 · 正式版接入学校统一账号体系';
+      tipEl.textContent = '离线演示口令 sdca2026';
       enterApp();
     } else {
       tipEl.classList.add('err');
@@ -669,5 +842,19 @@ function bindGate() {
   setTimeout(() => pwd.focus(), 50);
 }
 
-if (Auth.ok()) enterApp();
-else bindGate();
+(async () => {
+  const online = await Api.probe();
+  if (online) {
+    tipText();
+    if (Api.restore()) enterApp(); else bindGate();
+  } else if (Auth.ok()) {
+    enterApp();
+  } else {
+    bindGate();
+  }
+})();
+
+function tipText() {
+  const tipEl = document.querySelector('#gateTip');
+  if (tipEl) tipEl.textContent = '已连接后端，使用账号口令登录';
+}
