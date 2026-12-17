@@ -1234,4 +1234,46 @@ window.DATA = {
     "权限",
     "统计"
   ]
+,
+  "banners": [
+  {
+    "img": "assets/campus.jpg",
+    "title": "继续教育 · 终身学习",
+    "sub": "服务社会 · 2026 春季招生",
+    "type": "course",
+    "pid": "p1"
+  },
+  {
+    "img": "assets/orchestra.jpg",
+    "title": "声乐演唱提高班",
+    "sub": "2026 春季 · 零基础可学",
+    "type": "course",
+    "pid": "p2"
+  },
+  {
+    "img": "assets/opera.jpg",
+    "title": "2026 年春季招生简章",
+    "sub": "招生专业 · 报名流程 · 收费标准",
+    "type": "article",
+    "aid": "n1"
+  },
+  {
+    "img": "assets/lake.jpg",
+    "title": "从夜校课堂到舞台",
+    "sub": "校友专访 · 继续教育十年",
+    "type": "article",
+    "aid": "n2"
+  }
+],
+  "settings": {
+  "payQr": "",
+  "payQrNote": "收款码待甲方提供，当前为占位图",
+  "service": {
+    "phone": "053186520011",
+    "phoneText": "0531-8652 0011",
+    "wechat": "sdca-jxjy",
+    "hours": "工作日 9:00—17:00"
+  },
+  "updatedAt": ""
+}
 };
