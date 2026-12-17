@@ -85,6 +85,18 @@ nav a.on{color:var(--red); border-left-color:var(--red); background:var(--softre
 .modal .acts{display:flex; justify-content:flex-end; gap:10px; margin-top:18px}
 .grid2{display:grid; grid-template-columns:1fr 1fr; gap:14px}
 
+/* 封面与详情字段 */
+.coverfield{display:flex; gap:12px; align-items:flex-start; border:1px solid var(--line); border-radius:8px; padding:10px; background:#FCFBF9}
+.coverprev{width:132px; height:86px; object-fit:cover; border-radius:6px; border:1px solid var(--line); background:var(--fill); flex:none}
+.coveracts{display:flex; flex-direction:column; gap:8px; flex:1; min-width:0}
+.coveracts select{width:100%}
+.coveracts .muted{font-size:11.5px; color:var(--faint)}
+.rowline{display:grid; grid-template-columns:1fr 1.2fr 2fr auto; gap:8px; align-items:center; margin-bottom:8px}
+.rowline input{margin:0}
+.rowline .delrow{font-size:12px; color:var(--faint); cursor:pointer; white-space:nowrap}
+.rowline .delrow:hover{color:var(--red)}
+#pTeachers,#csTeachers,#pLessons,#csLessons{margin-bottom:8px}
+
 .toast{position:fixed; left:50%; bottom:36px; transform:translateX(-50%); background:#2B2824; color:#fff; font-size:12.5px; padding:10px 18px; border-radius:6px; opacity:0; transition:.2s; pointer-events:none; z-index:80}
 .toast.on{opacity:1}
 
