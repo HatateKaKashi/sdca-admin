@@ -636,6 +636,19 @@ function fileUrl(p) {
 }
 function bsrc(p) { return fileUrl(p); }
 
+function pickProjects() {
+  return (D.projects || []).map(p => ({ id: p.id, name: p.name, meta: [p.cat, p.site].filter(Boolean).join(' · ') }));
+}
+function pickArticles() {
+  return (D.contents || []).map(c => ({ id: c.id, name: c.title || c.id, meta: (c.cat || c.status || '') }));
+}
+function targetName(type, id) {
+  if (!id) return '未选择';
+  const list = type === 'course' ? pickProjects() : pickArticles();
+  const it = list.find(x => x.id === id);
+  return it ? it.name : (type === 'course' ? '项目 ' : '文章 ') + id + '（库里已经没有）';
+}
+
 function viewSite() {
   const bs = D.banners || [];
   const st = D.settings || { payQr: '', payQrNote: '', service: {} };
@@ -662,7 +675,11 @@ function viewSite() {
             <option value="course" ${type === 'course' ? 'selected' : ''}>跳项目</option>
             <option value="article" ${type === 'article' ? 'selected' : ''}>跳文章</option>
           </select>
-          <input id="bTarget${i}" placeholder="项目 id 如 p1，文章 id 如 n1" value="${esc(target)}">
+          <div class="btarget">
+            <button type="button" class="btn small" data-bpick="${i}">更换</button>
+            <span class="btname" id="bName${i}" data-id="${esc(target)}" data-kind="${type}">${esc(type === 'none' ? '不需要选择' : targetName(type, target))}</span>
+            ${target ? '<span class="link" data-bclear="${i}">清除</span>' : ''}
+          </div>
         </div>
       </div>
     </div>`);
@@ -717,6 +734,54 @@ function viewSite() {
   </div>`;
 }
 
+function paintBannerTarget(i) {
+  const sel = $('#bType' + i);
+  const box = $('#bName' + i);
+  if (!sel || !box) return;
+  const wrap = box.closest('.btarget');
+  const type = sel.value;
+  if (type === 'none') {
+    if (wrap) wrap.classList.add('dim');
+    box.textContent = '不需要选择';
+    return;
+  }
+  if (wrap) wrap.classList.remove('dim');
+  box.textContent = targetName(type, box.dataset.id || '');
+}
+
+let PICK_SLOT = -1;
+function openBannerPicker(i) {
+  const sel = $('#bType' + i);
+  if (!sel) return;
+  const type = sel.value;
+  if (type === 'none') {
+    toast('先把左边切换成「跳项目」或「跳文章」，再来选内容');
+    return;
+  }
+  PICK_SLOT = i;
+  const items = type === 'course' ? pickProjects() : pickArticles();
+  const head = type === 'course' ? '选择要跳转的项目' : '选择要跳转的文章';
+  const rowsHtml = items.map(function (it) {
+    return '<button type="button" class="pickitem" data-pickid="' + esc(it.id) + '" data-pickname="' + esc(it.name) + '">'
+      + '<span>' + esc(it.name) + '</span>'
+      + '<em>' + esc(it.meta || '—') + ' · ' + esc(it.id) + '</em></button>';
+  }).join('');
+  openModal('<h3>' + head + '（第 ' + (i + 1) + ' 张 banner）</h3>'
+    + '<div class="field"><input id="pickQ" placeholder="输入名称搜索，例如「书法」「招生」"></div>'
+    + '<div class="picklist" id="pickList">' + (rowsHtml || '<p class="muted">库里还没有内容，先去「项目管理」或「内容管理」新建。</p>') + '</div>'
+    + '<div class="acts"><button type="button" class="btn" data-pickcancel>取消</button></div>');
+  const q = $('#pickQ');
+  if (q) {
+    q.addEventListener('input', function () {
+      const kw = q.value.trim();
+      Array.prototype.slice.call($('#pickList').querySelectorAll('.pickitem')).forEach(function (el) {
+        el.style.display = (!kw || el.textContent.indexOf(kw) >= 0) ? '' : 'none';
+      });
+    });
+    q.focus();
+  }
+}
+
 function bindSite() {
   const upOne = (idx) => {
     const file = $('#bFile' + idx);
@@ -740,6 +805,10 @@ function bindSite() {
     };
   };
   for (let i = 0; i < BANNER_SLOTS; i++) upOne(i);
+  for (let i = 0; i < BANNER_SLOTS; i++) {
+    const sel = $('#bType' + i);
+    if (sel) sel.onchange = () => paintBannerTarget(i);
+  }
 
   const qrFile = $('#payQrFile');
   $('#payQrUp').onclick = () => qrFile.click();
@@ -770,7 +839,10 @@ async function saveSite() {
     const title = $('#bTitle' + i).value.trim();
     if (!img && !title) continue;
     const type = $('#bType' + i).value;
-    const target = $('#bTarget' + i).value.trim();
+    const box = $('#bName' + i);
+    const target = String((box && box.dataset.id) || '').trim();
+    if (type === 'course' && !target) { toast('第 ' + (i + 1) + ' 张 banner 选了「跳项目」但没选内容，点「选择内容」挑一个'); return; }
+    if (type === 'article' && !target) { toast('第 ' + (i + 1) + ' 张 banner 选了「跳文章」但没选内容，点「选择内容」挑一个'); return; }
     banners.push({
       img: img || 'assets/campus.jpg',
       title,
@@ -849,7 +921,7 @@ document.addEventListener('click', e => {
   const delRow = e.target.closest('.delrow');
   if (delRow) { const row = delRow.closest('[data-trow],[data-lrow]'); if (row) row.remove(); return; }
 
-  const t = e.target.closest('[data-m],[data-jump],[data-otab],[data-cfilter],[data-pcat],[data-ccat],[data-order],[data-confirm],[data-reject],[data-assign],[data-newproject],[data-editproject],[data-newcontent],[data-editcontent],[data-newcase],[data-editcase],[data-delcase],[data-close],[data-export]');
+  const t = e.target.closest('[data-m],[data-jump],[data-otab],[data-cfilter],[data-pcat],[data-ccat],[data-order],[data-confirm],[data-reject],[data-assign],[data-newproject],[data-editproject],[data-newcontent],[data-editcontent],[data-newcase],[data-editcase],[data-delcase],[data-close],[data-export],[data-bpick],[data-pickid],[data-pickcancel],[data-bclear]');
   if (!t) return;
 
   if (t.dataset.m) { S.m = t.dataset.m; S.kw = ''; render(); return; }
@@ -859,6 +931,27 @@ document.addEventListener('click', e => {
   if (t.dataset.pcat) { S.projectCat = t.dataset.pcat; render(); return; }
   if (t.dataset.ccat) { S.caseCat = t.dataset.ccat; render(); return; }
   if (t.dataset.export) { exportCsv(t.dataset.export); return; }
+  if (t.dataset.bpick !== undefined) { openBannerPicker(+t.dataset.bpick); return; }
+  if (t.dataset.pickid) {
+    if (PICK_SLOT >= 0) {
+      const box = $('#bName' + PICK_SLOT);
+      const selType = $('#bType' + PICK_SLOT);
+      if (box && selType) {
+        box.dataset.id = t.dataset.pickid;
+        box.dataset.kind = selType.value;
+        box.textContent = t.dataset.pickname || t.dataset.pickid;
+      }
+    }
+    closeModal();
+    return;
+  }
+  if (t.dataset.pickcancel !== undefined) { closeModal(); return; }
+  if (t.dataset.bclear !== undefined) {
+    const bi = +t.dataset.bclear;
+    const bbox = $('#bName' + bi);
+    if (bbox) { bbox.dataset.id = ''; bbox.textContent = '未选择'; }
+    return;
+  }
 
   if (t.dataset.order) { showOrder(t.dataset.order); return; }
   if (t.dataset.confirm) { confirmPay(t.dataset.confirm); return; }
