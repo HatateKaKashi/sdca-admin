@@ -24,7 +24,8 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       if (!raw) { this.ready = true; return false; }
       const s = JSON.parse(raw);
-      ['projects', 'orders', 'contents', 'cases'].forEach(k => { if (Array.isArray(s[k])) D[k] = s[k]; });
+      ['projects', 'orders', 'contents', 'cases', 'banners'].forEach(k => { if (Array.isArray(s[k])) D[k] = s[k]; });
+      if (s.settings) D.settings = s.settings;
       this.at = s.at || '';
       this.ready = true;
       return true;
@@ -41,7 +42,8 @@ const Store = {
       const p = n => String(n).padStart(2, '0');
       const at = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
       localStorage.setItem(STORE_KEY, JSON.stringify({
-        v: 1, at, projects: D.projects, orders: D.orders, contents: D.contents, cases: D.cases
+        v: 1, at, projects: D.projects, orders: D.orders, contents: D.contents, cases: D.cases,
+        banners: D.banners || [], settings: D.settings || null
       }));
       this.at = at;
       paintStoreTip();
@@ -425,7 +427,192 @@ function viewStats() {
 }
 
 /* ---------------- 渲染 ---------------- */
-const TITLES = { overview: '概览', contents: '内容管理', projects: '项目管理', cases: '培训案例', orders: '订单核对', classes: '分班管理', roles: '权限管理', stats: '统计报表' };
+/* ---------------- 站点配置：banner / 收款码 / 客服 ---------------- */
+const BANNER_SLOTS = 4;
+
+function bsrc(p) {
+  if (!p) return '';
+  return p.charAt(0) === '/' || /^data:/.test(p) ? p : '/' + p;
+}
+
+function viewSite() {
+  const bs = D.banners || [];
+  const st = D.settings || { payQr: '', payQrNote: '', service: {} };
+  const sv = st.service || {};
+  const rows = [];
+  for (let i = 0; i < BANNER_SLOTS; i++) {
+    const b = bs[i] || {};
+    const src = bsrc(b.img);
+    const type = b.pid ? 'course' : (b.aid ? 'article' : 'none');
+    const target = b.pid || b.aid || '';
+    rows.push(`<div class="brow">
+      <div class="bimgwrap">
+        <img class="bimg" id="bPrev${i}" src="${esc(src)}" ${src ? '' : 'style="display:none"'}>
+        <button type="button" class="btn small" data-bup="${i}">换图</button>
+        <input type="file" accept="image/*" id="bFile${i}" style="display:none">
+        <span class="muted bpath" id="bPath${i}" data-path="${esc(b.img || '')}">${esc(b.img || '未设置')}</span>
+      </div>
+      <div class="bfields">
+        <input id="bTitle${i}" placeholder="主标题，如：继续教育 · 终身学习" value="${esc(b.title || '')}">
+        <input id="bSub${i}" placeholder="副标题，如：服务社会 · 2026 春季招生" value="${esc(b.sub || '')}">
+        <div class="browline">
+          <select id="bType${i}">
+            <option value="none" ${type === 'none' ? 'selected' : ''}>不跳转</option>
+            <option value="course" ${type === 'course' ? 'selected' : ''}>跳项目</option>
+            <option value="article" ${type === 'article' ? 'selected' : ''}>跳文章</option>
+          </select>
+          <input id="bTarget${i}" placeholder="项目 id 如 p1，文章 id 如 n1" value="${esc(target)}">
+        </div>
+      </div>
+    </div>`);
+  }
+
+  const qr = bsrc(st.payQr);
+  return `
+  <section class="card pad">
+    <div class="cardhead">
+      <h3>首页 banner</h3>
+      <span class="muted">最多 ${BANNER_SLOTS} 张，小程序首页 4 秒轮播；留空或没有标题的不展示</span>
+    </div>
+    ${rows.join('')}
+  </section>
+
+  <section class="card pad">
+    <div class="cardhead">
+      <h3>付款页收款码</h3>
+      <span class="muted">上传后小程序付款页直接显示，学员长按可保存</span>
+    </div>
+    <div class="qrrow">
+      <div class="qrleft">
+        <img class="qrprev" id="payQrPrev" src="${esc(qr)}" ${qr ? '' : 'style="display:none"'}>
+        <button type="button" class="btn small" id="payQrUp">上传收款码</button>
+        <input type="file" accept="image/*" id="payQrFile" style="display:none">
+        <span class="muted" id="payQrPath" data-path="${esc(st.payQr || '')}">${esc(st.payQr || '未设置，小程序显示占位图')}</span>
+      </div>
+      <div class="field">
+        <label>收款码下方提示文案</label>
+        <input id="payQrNote" value="${esc(st.payQrNote || '收款码待甲方提供，当前为占位图')}">
+        <div class="muted" style="margin-top:8px">建议写清付款备注要求，例如「付款时请在备注里填写订单号」。</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card pad">
+    <div class="cardhead">
+      <h3>客服信息</h3>
+      <span class="muted">小程序「客服」悬浮按钮、「我的」发票入口都读这里</span>
+    </div>
+    <div class="grid2">
+      <div class="field"><label>客服电话（拨号用，纯数字）</label><input id="svPhone" value="${esc(sv.phone || '')}" placeholder="053186520011"></div>
+      <div class="field"><label>电话展示文案</label><input id="svPhoneText" value="${esc(sv.phoneText || '')}" placeholder="0531-8652 0011"></div>
+      <div class="field"><label>客服微信号</label><input id="svWechat" value="${esc(sv.wechat || '')}" placeholder="sdca-jxjy"></div>
+      <div class="field"><label>服务时间</label><input id="svHours" value="${esc(sv.hours || '')}" placeholder="工作日 9:00—17:00"></div>
+    </div>
+  </section>
+
+  <div class="acts" style="justify-content:flex-end;padding:0 2px 8px">
+    <span class="muted" style="margin-right:auto">保存会同时写服务端与小程序数据源</span>
+    <button class="btn primary" id="svSave">保存站点配置</button>
+  </div>`;
+}
+
+function bindSite() {
+  const upOne = (idx) => {
+    const file = $('#bFile' + idx);
+    const btn = document.querySelector('[data-bup="' + idx + '"]');
+    btn.onclick = () => file.click();
+    file.onchange = async () => {
+      const f = file.files && file.files[0];
+      if (!f) return;
+      if (!Api.isRemote()) { toast('离线模式不支持上传，请先启动本机后端'); file.value = ''; return; }
+      try {
+        const r0 = await shrinkImage(f, 1080, 0.85);
+        const r = await Api.call('adminUpload', { name: 'banner', dataUrl: r0.dataUrl });
+        $('#bPath' + idx).dataset.path = r.url;
+        $('#bPath' + idx).textContent = r.url;
+        const prev = $('#bPrev' + idx);
+        prev.src = '/' + r.url;
+        prev.style.display = '';
+        toast('banner ' + (idx + 1) + ' 已上传');
+      } catch (e) { toast('上传失败：' + e.message); }
+      file.value = '';
+    };
+  };
+  for (let i = 0; i < BANNER_SLOTS; i++) upOne(i);
+
+  const qrFile = $('#payQrFile');
+  $('#payQrUp').onclick = () => qrFile.click();
+  qrFile.onchange = async () => {
+    const f = qrFile.files && qrFile.files[0];
+    if (!f) return;
+    if (!Api.isRemote()) { toast('离线模式不支持上传，请先启动本机后端'); qrFile.value = ''; return; }
+    try {
+      const r0 = await shrinkImage(f, 900, 0.9);
+      const r = await Api.call('adminUpload', { name: 'payqr', dataUrl: r0.dataUrl });
+      $('#payQrPath').dataset.path = r.url;
+      $('#payQrPath').textContent = r.url;
+      const prev = $('#payQrPrev');
+      prev.src = '/' + r.url;
+      prev.style.display = '';
+      toast('收款码已上传');
+    } catch (e) { toast('上传失败：' + e.message); }
+    qrFile.value = '';
+  };
+
+  $('#svSave').onclick = saveSite;
+}
+
+async function saveSite() {
+  const banners = [];
+  for (let i = 0; i < BANNER_SLOTS; i++) {
+    const img = ($('#bPath' + i).dataset.path || '').trim();
+    const title = $('#bTitle' + i).value.trim();
+    if (!img && !title) continue;
+    const type = $('#bType' + i).value;
+    const target = $('#bTarget' + i).value.trim();
+    banners.push({
+      img: img || 'assets/campus.jpg',
+      title,
+      sub: $('#bSub' + i).value.trim(),
+      type,
+      pid: type === 'course' ? target : '',
+      aid: type === 'article' ? target : ''
+    });
+  }
+  if (!banners.length) { toast('至少保留一张 banner'); return; }
+
+  const settings = {
+    payQr: ($('#payQrPath').dataset.path || '').trim(),
+    payQrNote: $('#payQrNote').value.trim(),
+    service: {
+      phone: $('#svPhone').value.trim(),
+      phoneText: $('#svPhoneText').value.trim(),
+      wechat: $('#svWechat').value.trim(),
+      hours: $('#svHours').value.trim()
+    }
+  };
+  if (!settings.service.phone) { toast('客服电话不能为空'); return; }
+
+  if (Api.isRemote()) {
+    try {
+      const r = await Api.call('adminSaveSettings', {
+        banners, payQr: settings.payQr, payQrNote: settings.payQrNote, service: settings.service
+      });
+      D.banners = r.banners;
+      D.settings = r.settings;
+      render();
+      toast('站点配置已保存（' + r.settings.updatedAt + '）');
+    } catch (e) { toast('保存失败：' + e.message); }
+    return;
+  }
+
+  D.banners = banners;
+  D.settings = Object.assign({}, settings, { updatedAt: '（本地）' });
+  render();
+  toast('已保存在本机（离线模式）');
+}
+
+const TITLES = { overview: '概览', contents: '内容管理', projects: '项目管理', cases: '培训案例', site: '站点配置', orders: '订单核对', classes: '分班管理', roles: '权限管理', stats: '统计报表' };
 
 function render() {
   $('#mtitle').textContent = TITLES[S.m];
@@ -438,11 +625,13 @@ function render() {
   else if (S.m === 'contents') html = viewContents();
   else if (S.m === 'projects') html = viewProjects();
   else if (S.m === 'cases') html = viewCases();
+  else if (S.m === 'site') html = viewSite();
   else if (S.m === 'orders') html = viewOrders();
   else if (S.m === 'classes') html = viewClasses();
   else if (S.m === 'roles') html = viewRoles();
   else html = viewStats();
   $('#view').innerHTML = html;
+  if (S.m === 'site') bindSite();
   persist();
   paintStoreTip();
 }
@@ -949,6 +1138,8 @@ async function enterApp() {
     try {
       const snap = await Api.call('adminSnapshot', {});
       ['projects', 'orders', 'contents', 'cases', 'classes'].forEach(k => { if (Array.isArray(snap[k])) D[k] = snap[k]; });
+      if (Array.isArray(snap.banners)) D.banners = snap.banners;
+      if (snap.settings) D.settings = snap.settings;
       Api.at = snap.at || '';
     } catch (e) {
       if (e.code === 40102) {
