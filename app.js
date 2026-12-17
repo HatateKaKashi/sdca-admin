@@ -381,49 +381,247 @@ function viewRoles() {
 }
 
 /* ---------------- 统计 ---------------- */
+function amountNum(a) {
+  const n = Number(String(a == null ? '' : a).replace(/[^\d.]/g, ''));
+  return isFinite(n) ? n : 0;
+}
+
+function orderDate(o) {
+  const d = String(o.date || o.time || '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '';
+}
+
+function projBase(n) {
+  return String(n || '')
+    .replace(/[（(][^)）]*[)）]/g, '')
+    .replace(/\s*20\d{2}\s*.*$/, '')
+    .replace(/\s+/g, '')
+    .trim();
+}
+
+// 订单里的项目名常带年份或括号（书法研修班 2026），项目库里是简称（书法研修班），按名称归一后匹配
+function findProject(o) {
+  if (!o) return null;
+  const list = D.projects || [];
+  if (o.projectId) {
+    const byId = list.find(p => p.id === o.projectId);
+    if (byId) return byId;
+  }
+  const nm = String(o.projectName || o.name || '').trim();
+  if (!nm) return null;
+  const exact = list.find(p => p.name === nm);
+  if (exact) return exact;
+  const base = projBase(nm);
+  const byBase = list.find(p => projBase(p.name) === base);
+  if (byBase) return byBase;
+  return list.find(p => projBase(p.name).indexOf(base) === 0 || base.indexOf(projBase(p.name)) === 0) || null;
+}
+
+// 兼容两种订单结构：服务端（name=学员、projectName=项目）/ 内置演示数据（name=项目）
+function normOrder(o) {
+  const p = findProject(o);
+  const serverSide = !!(o.projectId || o.projectName);
+  return {
+    id: String(o.id || ''),
+    st: String(o.st || ''),
+    project: String((serverSide ? o.projectName : o.name) || (p && p.name) || ''),
+    cat: (p && p.cat) || '未关联板块',
+    site: String(o.site || (p && p.site) || ''),
+    student: serverSide ? String(o.name || '') : String((o.student && o.student.name) || ''),
+    phone: String(o.phone || (o.student && o.student.phone) || ''),
+    amount: amountNum(o.amount),
+    date: orderDate(o),
+    cls: String(o.cls || ''),
+    shots: Array.isArray(o.shots) ? o.shots.length : 0
+  };
+}
+
+function statsModel() {
+  const orders = (D.orders || []).map(normOrder);
+  const PAID = ['待分班', '已分班'];
+  const total = orders.length;
+  const receivable = orders.filter(o => o.st !== '已关闭').reduce((s, o) => s + o.amount, 0);
+  const received = orders.filter(o => PAID.indexOf(o.st) >= 0).reduce((s, o) => s + o.amount, 0);
+  const avg = total ? receivable / orders.filter(o => o.st !== '已关闭').length : 0;
+
+  const byStatus = STS.map(s => ({ s, n: orders.filter(o => o.st === s).length }));
+
+  const byCat = {};
+  CATS.forEach(c => { byCat[c] = { n: 0, amount: 0 }; });
+  byCat['未关联板块'] = { n: 0, amount: 0 };
+  orders.forEach(o => {
+    if (!byCat[o.cat]) byCat[o.cat] = { n: 0, amount: 0 };
+    byCat[o.cat].n += 1;
+    if (o.st !== '已关闭') byCat[o.cat].amount += o.amount;
+  });
+
+  const byMonth = {};
+  orders.forEach(o => {
+    const k = o.date ? o.date.slice(0, 7) : '未知时间';
+    if (!byMonth[k]) byMonth[k] = { n: 0, amount: 0, received: 0 };
+    byMonth[k].n += 1;
+    if (o.st !== '已关闭') byMonth[k].amount += o.amount;
+    if (PAID.indexOf(o.st) >= 0) byMonth[k].received += o.amount;
+  });
+  const months = Object.keys(byMonth).sort().map(k => ({ m: k, ...byMonth[k] }));
+
+  const projMap = {};
+  orders.forEach(o => {
+    const k = o.project || '未关联项目';
+    if (!projMap[k]) projMap[k] = { name: k, cat: o.cat, site: o.site, n: 0, amount: 0, received: 0, pending: 0 };
+    const p = projMap[k];
+    p.n += 1;
+    if (o.st !== '已关闭') p.amount += o.amount;
+    if (PAID.indexOf(o.st) >= 0) p.received += o.amount;
+    if (['待审核', '待确认'].indexOf(o.st) >= 0) p.pending += 1;
+    if (!p.site && o.site) p.site = o.site;
+  });
+  const projects = Object.keys(projMap).map(k => projMap[k]).sort((a, b) => b.n - a.n);
+
+  const stuMap = {};
+  orders.forEach(o => {
+    if (!o.student) return;
+    if (!stuMap[o.student]) stuMap[o.student] = { name: o.student, phone: o.phone, n: 0, amount: 0, last: '' };
+    const s = stuMap[o.student];
+    s.n += 1;
+    if (o.st !== '已关闭') s.amount += o.amount;
+    if (o.date > s.last) s.last = o.date;
+    if (!s.phone && o.phone) s.phone = o.phone;
+  });
+  const students = Object.keys(stuMap).map(k => stuMap[k]).sort((a, b) => b.amount - a.amount);
+
+  return { orders, total, receivable, received, avg, byStatus, byCat, months, projects, students };
+}
+
 function viewStats() {
-  const catCount = CATS.map(c => ({ c, n: D.projects.filter(p => p.cat === c).length }));
-  const byStatus = STS.map(s => ({ s, n: D.orders.filter(o => o.st === s).length }));
-  const maxN = Math.max(1, ...catCount.map(x => x.n));
-  const totalAmount = D.orders.filter(o => o.st !== '已关闭').reduce((a, o) => a + Number(String(o.amount).replace(/[^\d.]/g, '')), 0);
+  const m = statsModel();
+  const maxCat = Math.max(1, ...CATS.map(c => m.byCat[c].n));
+  const stuSource = m.students.length ? m.students : (D.users || []).map(u => ({ name: u.name, phone: u.phone, n: u.orders, amount: u.amount, last: u.last }));
+  const stuHint = m.students.length ? '按订单实时聚合' : '演示名单：订单里没有学员归属字段，接后端后自动按真实订单聚合';
 
   return `
-  <div class="kpis" style="grid-template-columns:repeat(4,1fr)">
-    <div class="kpi"><span>订单总数</span><b>${D.orders.length}</b></div>
-    <div class="kpi"><span>应收金额</span><b>¥${totalAmount}</b></div>
-    <div class="kpi"><span>注册学员</span><b>${D.users.length}</b></div>
-    <div class="kpi"><span>案例参培人次</span><b>${(D.cases || []).reduce((a, c) => a + Number(c.people || 0), 0)}<em>${(D.cases || []).length} 个案例</em></b></div>
+  <div class="filters">
+    <span class="muted" style="align-self:center">口径：全部订单实时聚合，未关闭订单计应收，「待分班 / 已分班」计实收</span>
+    <span style="flex:1"></span>
+    <button class="btn small" data-export="orders">导出订单明细 CSV</button>
+    <button class="btn small" data-export="projects">导出项目统计 CSV</button>
+    <button class="btn small" data-export="months">导出月度汇总 CSV</button>
   </div>
 
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
-    <div class="card">
-      <div class="row-head"><h2>各板块在招项目数</h2></div>
-      <div class="bars">
-        ${catCount.map(x => `<div class="bar-row"><span>${x.c}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round(x.n / maxN * 100)}%"></div></div><em>${x.n}</em></div>`).join('')}
-      </div>
-    </div>
+  <div class="kpis" style="grid-template-columns:repeat(4,1fr)">
+    <div class="kpi"><span>订单总数</span><b>${m.total}<em>含关闭 ${m.byStatus.find(x => x.s === '已关闭').n}</em></b></div>
+    <div class="kpi"><span>应收金额</span><b>¥${m.receivable.toLocaleString('zh-CN')}</b></div>
+    <div class="kpi"><span>已收金额</span><b>¥${m.received.toLocaleString('zh-CN')}<em>待分班 + 已分班</em></b></div>
+    <div class="kpi"><span>平均客单价</span><b>¥${Math.round(m.avg).toLocaleString('zh-CN')}</b></div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
     <div class="card">
       <div class="row-head"><h2>订单状态分布</h2></div>
       <div class="bars">
-        ${byStatus.map(x => `<div class="bar-row"><span>${x.s}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round(x.n / Math.max(1, D.orders.length) * 100)}%"></div></div><em>${x.n}</em></div>`).join('')}
+        ${m.byStatus.map(x => `<div class="bar-row"><span>${x.s}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round(x.n / Math.max(1, m.total) * 100)}%"></div></div><em>${x.n}</em></div>`).join('')}
+      </div>
+    </div>
+    <div class="card">
+      <div class="row-head"><h2>板块订单数</h2></div>
+      <div class="bars">
+        ${CATS.map(c => `<div class="bar-row"><span>${c}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round(m.byCat[c].n / maxCat * 100)}%"></div></div><em>${m.byCat[c].n}</em></div>`).join('')}
       </div>
     </div>
   </div>
 
-  <div class="card" style="margin-top:16px;padding:0;overflow:hidden">
+  <div class="card" style="padding:0;overflow:hidden;margin-bottom:16px">
+    <div class="row-head" style="padding:14px 18px 0"><h2>按项目</h2><span class="muted">报名数 / 应收 / 已收 / 待处理</span></div>
+    <table class="tbl">
+      <thead><tr><th>项目</th><th>板块</th><th>教学点</th><th>报名数</th><th>应收</th><th>已收</th><th>待处理</th></tr></thead>
+      <tbody>
+      ${m.projects.map(p => `<tr>
+        <td>${esc(p.name)}</td>
+        <td class="muted">${esc(p.cat)}</td>
+        <td class="muted">${esc(p.site || '—')}</td>
+        <td class="num">${p.n}</td>
+        <td class="num">¥${p.amount.toLocaleString('zh-CN')}</td>
+        <td class="num">¥${p.received.toLocaleString('zh-CN')}</td>
+        <td class="num">${p.pending}</td>
+      </tr>`).join('') || '<tr><td colspan="7" class="muted">暂无订单</td></tr>'}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card" style="padding:0;overflow:hidden;margin-bottom:16px">
+    <div class="row-head" style="padding:14px 18px 0"><h2>按月</h2><span class="muted">按提交日期归集</span></div>
+    <table class="tbl">
+      <thead><tr><th>月份</th><th>订单数</th><th>应收</th><th>已收</th></tr></thead>
+      <tbody>
+      ${m.months.map(x => `<tr>
+        <td class="num">${esc(x.m)}</td>
+        <td class="num">${x.n}</td>
+        <td class="num">¥${x.amount.toLocaleString('zh-CN')}</td>
+        <td class="num">¥${x.received.toLocaleString('zh-CN')}</td>
+      </tr>`).join('') || '<tr><td colspan="4" class="muted">暂无订单</td></tr>'}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card" style="padding:0;overflow:hidden">
+    <div class="row-head" style="padding:14px 18px 0"><h2>学员订单排行</h2><span class="muted">${esc(stuHint)}</span></div>
     <table class="tbl">
       <thead><tr><th>学员</th><th>手机号</th><th>订单数</th><th>累计金额</th><th>最近提交</th></tr></thead>
       <tbody>
-      ${D.users.map(u => `<tr>
+      ${stuSource.map(u => `<tr>
         <td>${esc(u.name)}</td>
-        <td class="muted">${esc(u.phone)}</td>
-        <td class="num">${u.orders}</td>
-        <td class="num">¥${u.amount}</td>
-        <td class="muted num">${esc(u.last)}</td>
-      </tr>`).join('')}
+        <td class="muted">${esc(u.phone || '—')}</td>
+        <td class="num">${u.n}</td>
+        <td class="num">¥${amountNum(u.amount).toLocaleString('zh-CN')}</td>
+        <td class="muted num">${esc(u.last || '—')}</td>
+      </tr>`).join('') || '<tr><td colspan="5" class="muted">暂无学员数据</td></tr>'}
       </tbody>
     </table>
   </div>`;
+}
+
+/* ---- CSV 导出 ---- */
+function csvCell(v) {
+  const s = String(v == null ? '' : v);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function todayStr() {
+  const d = new Date();
+  const p = n => (n < 10 ? '0' + n : '' + n);
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+
+function downloadCsv(fileName, header, rows) {
+  const lines = [header.map(csvCell).join(',')].concat(rows.map(r => r.map(csvCell).join(',')));
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  toast('已导出 ' + fileName);
+}
+
+function exportCsv(kind) {
+  const m = statsModel();
+  const stamp = todayStr().replace(/-/g, '');
+  if (kind === 'orders') {
+    downloadCsv('订单明细-' + stamp + '.csv',
+      ['订单号', '提交日期', '学员', '手机号', '项目', '板块', '教学点', '金额', '状态', '班级', '截图数'],
+      m.orders.map(o => [o.id, o.date, o.student || '—', o.phone, o.project, o.cat, o.site, o.amount, o.st, o.cls || '—', o.shots]));
+  } else if (kind === 'projects') {
+    downloadCsv('项目统计-' + stamp + '.csv',
+      ['项目', '板块', '教学点', '报名数', '应收', '已收', '待处理'],
+      m.projects.map(p => [p.name, p.cat, p.site, p.n, p.amount, p.received, p.pending]));
+  } else {
+    downloadCsv('月度汇总-' + stamp + '.csv',
+      ['月份', '订单数', '应收', '已收'],
+      m.months.map(x => [x.m, x.n, x.amount, x.received]));
+  }
 }
 
 /* ---------------- 渲染 ---------------- */
@@ -651,7 +849,7 @@ document.addEventListener('click', e => {
   const delRow = e.target.closest('.delrow');
   if (delRow) { const row = delRow.closest('[data-trow],[data-lrow]'); if (row) row.remove(); return; }
 
-  const t = e.target.closest('[data-m],[data-jump],[data-otab],[data-cfilter],[data-pcat],[data-ccat],[data-order],[data-confirm],[data-reject],[data-assign],[data-newproject],[data-editproject],[data-newcontent],[data-editcontent],[data-newcase],[data-editcase],[data-delcase],[data-close]');
+  const t = e.target.closest('[data-m],[data-jump],[data-otab],[data-cfilter],[data-pcat],[data-ccat],[data-order],[data-confirm],[data-reject],[data-assign],[data-newproject],[data-editproject],[data-newcontent],[data-editcontent],[data-newcase],[data-editcase],[data-delcase],[data-close],[data-export]');
   if (!t) return;
 
   if (t.dataset.m) { S.m = t.dataset.m; S.kw = ''; render(); return; }
@@ -660,6 +858,7 @@ document.addEventListener('click', e => {
   if (t.dataset.cfilter) { S.contentStatus = t.dataset.cfilter; render(); return; }
   if (t.dataset.pcat) { S.projectCat = t.dataset.pcat; render(); return; }
   if (t.dataset.ccat) { S.caseCat = t.dataset.ccat; render(); return; }
+  if (t.dataset.export) { exportCsv(t.dataset.export); return; }
 
   if (t.dataset.order) { showOrder(t.dataset.order); return; }
   if (t.dataset.confirm) { confirmPay(t.dataset.confirm); return; }
