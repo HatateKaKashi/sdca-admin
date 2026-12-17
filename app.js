@@ -430,10 +430,13 @@ function viewStats() {
 /* ---------------- 站点配置：banner / 收款码 / 客服 ---------------- */
 const BANNER_SLOTS = 4;
 
-function bsrc(p) {
+function fileUrl(p) {
   if (!p) return '';
-  return p.charAt(0) === '/' || /^data:/.test(p) ? p : '/' + p;
+  if (/^(data:|http:|https:|blob:)/.test(p)) return p;
+  const rel = p.replace(/^\/+/, '');
+  return Api.isRemote() ? '/' + rel : rel;
 }
+function bsrc(p) { return fileUrl(p); }
 
 function viewSite() {
   const bs = D.banners || [];
@@ -531,7 +534,7 @@ function bindSite() {
         $('#bPath' + idx).dataset.path = r.url;
         $('#bPath' + idx).textContent = r.url;
         const prev = $('#bPrev' + idx);
-        prev.src = '/' + r.url;
+        prev.src = fileUrl(r.url);
         prev.style.display = '';
         toast('banner ' + (idx + 1) + ' 已上传');
       } catch (e) { toast('上传失败：' + e.message); }
@@ -552,7 +555,7 @@ function bindSite() {
       $('#payQrPath').dataset.path = r.url;
       $('#payQrPath').textContent = r.url;
       const prev = $('#payQrPrev');
-      prev.src = '/' + r.url;
+      prev.src = fileUrl(r.url);
       prev.style.display = '';
       toast('收款码已上传');
     } catch (e) { toast('上传失败：' + e.message); }
@@ -796,7 +799,7 @@ const ASSETS = ['assets/opera.jpg', 'assets/orchestra.jpg', 'assets/campus.jpg',
 
 function coverField(prefix, val) {
   const v = val || '';
-  const src = v ? (v.charAt(0) === '/' || /^data:/.test(v) ? v : '/' + v) : '';
+  const src = fileUrl(v);
   return `<div class="field" style="grid-column:1/-1">
     <label>封面图</label>
     <div class="coverfield">
@@ -850,7 +853,7 @@ function bindCover(prefix, name) {
   pick.onchange = () => {
     if (!pick.value) return;
     hid.value = pick.value;
-    show('/' + pick.value);
+    show(fileUrl(pick.value));
     if (sizeEl) sizeEl.textContent = '已选现有素材';
   };
   fileEl.onchange = async () => {
@@ -866,7 +869,7 @@ function bindCover(prefix, name) {
       const r0 = await shrinkImage(f, 900, 0.82);
       const r = await Api.call('adminUpload', { name: name || 'img', dataUrl: r0.dataUrl });
       hid.value = r.url;
-      show('/' + r.url);
+      show(fileUrl(r.url));
       if (sizeEl) sizeEl.textContent = Math.round(r.size / 1024) + ' KB · ' + r0.w + '×' + r0.h;
       toast('封面已上传');
     } catch (e) {
