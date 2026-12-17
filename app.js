@@ -621,15 +621,22 @@ function render() {
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.m === S.m));
 
   let html = '';
-  if (S.m === 'overview') html = viewOverview();
-  else if (S.m === 'contents') html = viewContents();
-  else if (S.m === 'projects') html = viewProjects();
-  else if (S.m === 'cases') html = viewCases();
-  else if (S.m === 'site') html = viewSite();
-  else if (S.m === 'orders') html = viewOrders();
-  else if (S.m === 'classes') html = viewClasses();
-  else if (S.m === 'roles') html = viewRoles();
-  else html = viewStats();
+  try {
+    if (S.m === 'overview') html = viewOverview();
+    else if (S.m === 'contents') html = viewContents();
+    else if (S.m === 'projects') html = viewProjects();
+    else if (S.m === 'cases') html = viewCases();
+    else if (S.m === 'site') html = viewSite();
+    else if (S.m === 'orders') html = viewOrders();
+    else if (S.m === 'classes') html = viewClasses();
+    else if (S.m === 'roles') html = viewRoles();
+    else html = viewStats();
+  } catch (err) {
+    html = `<div class="card"><h2>这一页没能渲染出来</h2>
+      <p class="muted">${esc(String(err && err.message || err))}</p>
+      <p class="muted">可以在浏览器控制台查看完整堆栈；演示数据模式请点左下角「重置演示数据」后再试。</p></div>`;
+    if (window.console) console.error(err);
+  }
   $('#view').innerHTML = html;
   if (S.m === 'site') bindSite();
   persist();
