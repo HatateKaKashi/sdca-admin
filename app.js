@@ -83,7 +83,7 @@ const Api = {
   },
   async probe() {
     try { await this.call('ping', {}); this.mode = 'remote'; return true; }
-    catch (e) { this.mode = 'local'; return false; }
+    catch (e) { console.warn('[probe]', e && e.message, e && e.code); this.mode = 'local'; return false; }
   },
   restore() {
     try {
@@ -449,6 +449,9 @@ function render() {
 
 /* ---------------- 交互 ---------------- */
 document.addEventListener('click', e => {
+  const delRow = e.target.closest('.delrow');
+  if (delRow) { const row = delRow.closest('[data-trow],[data-lrow]'); if (row) row.remove(); return; }
+
   const t = e.target.closest('[data-m],[data-jump],[data-otab],[data-cfilter],[data-pcat],[data-ccat],[data-order],[data-confirm],[data-reject],[data-assign],[data-newproject],[data-editproject],[data-newcontent],[data-editcontent],[data-newcase],[data-editcase],[data-delcase],[data-close]');
   if (!t) return;
 
@@ -592,6 +595,153 @@ async function assignOrder(id) {
   toast('已分入 ' + cls.name);
 }
 
+/* ---------- 详情字段编辑：封面 / 简介 / 师资 / 课程安排 ---------- */
+const ASSETS = ['assets/opera.jpg', 'assets/orchestra.jpg', 'assets/campus.jpg', 'assets/lake.jpg'];
+
+function coverField(prefix, val) {
+  const v = val || '';
+  const src = v ? (v.charAt(0) === '/' || /^data:/.test(v) ? v : '/' + v) : '';
+  return `<div class="field" style="grid-column:1/-1">
+    <label>封面图</label>
+    <div class="coverfield">
+      <img id="${prefix}CoverPrev" class="coverprev" src="${src}" ${src ? '' : 'style="display:none"'}>
+      <div class="coveracts">
+        <button type="button" class="btn small" id="${prefix}CoverUp">上传图片</button>
+        <select id="${prefix}CoverPick">
+          <option value="">或用现有素材…</option>
+          ${ASSETS.map(a => `<option value="${a}" ${v === a ? 'selected' : ''}>${a.split('/').pop()}</option>`).join('')}
+        </select>
+        <span class="muted" id="${prefix}CoverSize">${v ? '' : '未设置封面，默认用 opera.jpg'}</span>
+      </div>
+      <input type="hidden" id="${prefix}Cover" value="${esc(v)}">
+      <input type="file" accept="image/*" id="${prefix}CoverFile" style="display:none">
+    </div>
+  </div>`;
+}
+
+function shrinkImage(file, maxW, quality) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = () => reject(new Error('读取图片失败'));
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('图片解析失败'));
+      img.onload = () => {
+        const scale = Math.min(1, maxW / img.naturalWidth);
+        const w = Math.max(1, Math.round(img.naturalWidth * scale));
+        const h = Math.max(1, Math.round(img.naturalHeight * scale));
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        cv.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve({ dataUrl: cv.toDataURL('image/jpeg', quality || 0.82), w, h });
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+
+function bindCover(prefix, name) {
+  const fileEl = $('#' + prefix + 'CoverFile');
+  const upBtn = $('#' + prefix + 'CoverUp');
+  const pick = $('#' + prefix + 'CoverPick');
+  const hid = $('#' + prefix + 'Cover');
+  const prev = $('#' + prefix + 'CoverPrev');
+  const sizeEl = $('#' + prefix + 'CoverSize');
+  const show = src => { prev.src = src; prev.style.display = ''; };
+
+  upBtn.onclick = () => fileEl.click();
+  pick.onchange = () => {
+    if (!pick.value) return;
+    hid.value = pick.value;
+    show('/' + pick.value);
+    if (sizeEl) sizeEl.textContent = '已选现有素材';
+  };
+  fileEl.onchange = async () => {
+    const f = fileEl.files && fileEl.files[0];
+    if (!f) return;
+    if (!Api.isRemote()) {
+      toast('离线模式不支持上传，请先启动本机后端');
+      fileEl.value = '';
+      return;
+    }
+    if (sizeEl) sizeEl.textContent = '上传中…';
+    try {
+      const r0 = await shrinkImage(f, 900, 0.82);
+      const r = await Api.call('adminUpload', { name: name || 'img', dataUrl: r0.dataUrl });
+      hid.value = r.url;
+      show('/' + r.url);
+      if (sizeEl) sizeEl.textContent = Math.round(r.size / 1024) + ' KB · ' + r0.w + '×' + r0.h;
+      toast('封面已上传');
+    } catch (e) {
+      if (sizeEl) sizeEl.textContent = '上传失败';
+      toast('上传失败：' + e.message);
+    }
+    fileEl.value = '';
+  };
+}
+
+function teacherRow(t) {
+  t = t || {};
+  return `<div class="rowline" data-trow>
+    <input class="t-n" placeholder="姓名" value="${esc(t.n || '')}">
+    <input class="t-t" placeholder="职称 / 教研室" value="${esc(t.t || '')}">
+    <input class="t-d" placeholder="一句话介绍" value="${esc(t.d || '')}">
+    <span class="link delrow">删除</span>
+  </div>`;
+}
+function lessonRow(l) {
+  l = l || {};
+  return `<div class="rowline" data-lrow>
+    <input class="l-w" placeholder="周次，如 第 1-2 周" value="${esc(l.w || '')}">
+    <input class="l-t" placeholder="课程内容" value="${esc(l.t || '')}">
+    <input class="l-n" placeholder="形式 · 课时" value="${esc(l.n || '')}">
+    <span class="link delrow">删除</span>
+  </div>`;
+}
+function collectTeachers(cover) {
+  return Array.from(document.querySelectorAll('[data-trow]')).map(r => ({
+    n: r.querySelector('.t-n').value.trim(),
+    t: r.querySelector('.t-t').value.trim(),
+    d: r.querySelector('.t-d').value.trim(),
+    img: cover || 'assets/opera.jpg'
+  })).filter(x => x.n);
+}
+function collectLessons() {
+  return Array.from(document.querySelectorAll('[data-lrow]')).map(r => ({
+    w: r.querySelector('.l-w').value.trim(),
+    t: r.querySelector('.l-t').value.trim(),
+    n: r.querySelector('.l-n').value.trim()
+  })).filter(x => x.w || x.t);
+}
+function detailFields(prefix, item) {
+  const it = item || {};
+  return `
+    ${coverField(prefix, it.cover)}
+    <div class="field" style="grid-column:1/-1"><label>项目/案例简介（每段一行）</label>
+      <textarea id="${prefix}Brief" style="min-height:110px">${esc((it.brief || []).join('\n'))}</textarea>
+    </div>
+    <div class="field" style="grid-column:1/-1">
+      <label>师资（不填则小程序师资页为空）</label>
+      <div id="${prefix}Teachers">${(it.teachers || []).map(teacherRow).join('')}</div>
+      <button type="button" class="btn small" id="${prefix}AddT">+ 添加师资</button>
+    </div>
+    <div class="field" style="grid-column:1/-1">
+      <label>课程安排（周次 / 内容 / 形式课时）</label>
+      <div id="${prefix}Lessons">${(it.lessons || []).map(lessonRow).join('')}</div>
+      <button type="button" class="btn small" id="${prefix}AddL">+ 添加一节</button>
+    </div>`;
+}
+function bindDetailFields(prefix) {
+  bindCover(prefix, prefix === 'p' ? 'project' : 'case');
+  $('#' + prefix + 'AddT').onclick = () => {
+    $('#' + prefix + 'Teachers').insertAdjacentHTML('beforeend', teacherRow(null));
+  };
+  $('#' + prefix + 'AddL').onclick = () => {
+    $('#' + prefix + 'Lessons').insertAdjacentHTML('beforeend', lessonRow(null));
+  };
+}
+
 /* 项目表单 */
 function showProject(id) {
   const p = id ? D.projects.filter(x => x.id === id)[0] : null;
@@ -604,16 +754,23 @@ function showProject(id) {
       <div class="field"><label>价格（元）</label><input id="pPrice" type="number" value="${p ? p.price : ''}"></div>
       <div class="field"><label>报名截止</label><input id="pDl" type="date" value="${p ? p.deadline : ''}"></div>
       <div class="field"><label>课时</label><input id="pHours" value="${p ? esc(p.hours) : '32 课时 · 16 周'}"></div>
+      ${detailFields('p', p)}
     </div>
     <div class="acts"><button class="btn" data-close>取消</button><button class="btn primary" id="pSave">保存</button></div>
   `);
+  bindDetailFields('p');
   $('#pSave').onclick = async () => {
     const name = $('#pName').value.trim();
     if (!name) { toast('请填写项目名称'); return; }
+    const cover = $('#pCover').value || 'assets/opera.jpg';
     const payload = {
       name, cat: $('#pCat').value, site: $('#pSite').value,
       price: Number($('#pPrice').value || 0), deadline: $('#pDl').value || '2027-01-01',
-      hours: $('#pHours').value
+      hours: $('#pHours').value,
+      cover,
+      brief: $('#pBrief').value.split('\n').map(s => s.trim()).filter(Boolean),
+      teachers: collectTeachers(cover),
+      lessons: collectLessons()
     };
     if (Api.isRemote()) {
       try {
@@ -628,9 +785,8 @@ function showProject(id) {
     if (p) Object.assign(p, payload);
     else {
       D.projects.unshift(Object.assign({
-        id: 'p' + (D.projects.length + 1), year: '2026', cover: 'assets/opera.jpg',
-        room: '济南历下校区 A305', minOpen: 15, pub: new Date().toISOString().slice(0, 10),
-        brief: ['（待补充项目介绍）'], teachers: [], lessons: []
+        id: 'p' + (D.projects.length + 1), year: '2026',
+        room: '济南历下校区 A305', minOpen: 15, pub: new Date().toISOString().slice(0, 10)
       }, payload));
     }
     closeModal();
@@ -652,20 +808,27 @@ function showCase(id) {
       <div class="field"><label>原报名截止</label><input id="csDl" type="date" value="${c ? c.deadline : ''}"></div>
       <div class="field"><label>课时</label><input id="csHours" value="${c ? esc(c.hours) : '32 课时 · 16 周'}"></div>
       <div class="field" style="grid-column:1/-1"><label>培训地点</label><input id="csSite" value="${c ? esc(c.site) : '济南A · 历下校区 A305'}"></div>
+      ${detailFields('cs', c)}
     </div>
     <div class="rejectbox" style="background:var(--fill);border-color:var(--line);color:var(--sub)">案例在学员端只读展示：显示「报名已截止」，报名按钮置灰，不接支付与订单。</div>
     <div class="acts"><button class="btn" data-close>取消</button><button class="btn primary" id="csSave">保存</button></div>
   `);
+  bindDetailFields('cs');
   $('#csSave').onclick = async () => {
     const name = $('#csName').value.trim();
     const people = Number($('#csPeople').value || 0);
     if (!name) { toast('请填写案例名称'); return; }
     if (!people) { toast('请填写参培人数'); return; }
+    const cover = $('#csCover').value || 'assets/opera.jpg';
     const payload = {
       name, cat: $('#csCat').value, people,
       price: Number($('#csPrice').value || 0),
       deadline: $('#csDl').value || '2026-06-30',
       hours: $('#csHours').value, site: $('#csSite').value,
+      cover,
+      brief: $('#csBrief').value.split('\n').map(s => s.trim()).filter(Boolean),
+      teachers: collectTeachers(cover),
+      lessons: collectLessons(),
       status: '已结束'
     };
     if (Api.isRemote()) {
@@ -682,8 +845,7 @@ function showCase(id) {
     else {
       D.cases = D.cases || [];
       D.cases.unshift(Object.assign({
-        id: 'cs' + (D.cases.length + 1), cover: 'assets/opera.jpg',
-        minOpen: 10, brief: ['（待补充案例介绍）'], teachers: [], lessons: []
+        id: 'cs' + (D.cases.length + 1), minOpen: 10
       }, payload));
     }
     closeModal();
@@ -789,6 +951,13 @@ async function enterApp() {
       ['projects', 'orders', 'contents', 'cases', 'classes'].forEach(k => { if (Array.isArray(snap[k])) D[k] = snap[k]; });
       Api.at = snap.at || '';
     } catch (e) {
+      if (e.code === 40102) {
+        Api.tok = '';
+        localStorage.removeItem(TOK_KEY);
+        toast('登录已过期，请重新登录');
+        bindGate();
+        return;
+      }
       Api.mode = 'local';
       toast('后端连接失败，已切回本机演示数据');
     }
