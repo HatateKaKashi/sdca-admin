@@ -1007,6 +1007,17 @@ function shotSrc(p) {
   return fileUrl(p);
 }
 
+
+function photoBlock(o) {
+  const p = (o.student && o.student.photo) || '';
+  if (!p || /^wxfile:/.test(p)) {
+    return '<div class="field"><label>证件照</label><div class="muted">' + (p ? '学员传的是手机本地临时路径，服务端没收到' : '未上传') + '</div></div>';
+  }
+  return '<div class="field"><label>证件照</label><div class="shots"><figure class="shot">' +
+    '<img src="' + esc(shotSrc(p)) + '" alt="学员证件照" data-zoom="' + esc(shotSrc(p)) + '">' +
+    '<figcaption>学员上传的证件照</figcaption></figure></div></div>';
+}
+
 function showOrder(id) {
   const o = D.orders.filter(x => x.id === id)[0];
   if (!o) return;
@@ -1026,6 +1037,7 @@ function showOrder(id) {
       <div class="field"><label>提交时间</label><div>${esc((o.date || '') + ' ' + (o.time || ''))}</div></div>
     </div>
     ${o.student ? `<div class="field"><label>报名信息</label><div class="muted">${esc(o.student.idType || '居民身份证')} ${esc(o.student.idNo || '')} · ${esc(o.student.edu || '')} · 来源：${esc((o.student.sources || []).join('、')) || '—'}</div></div>` : ''}
+    ${o.student ? photoBlock(o) : ''}
     <div class="field"><label>付款截图${o.shots && o.shots.length ? '（点图放大）' : ''}</label><div class="shots">${shots}</div></div>
     ${o.reject ? `<div class="rejectbox">上次驳回原因：${esc(o.reject)}</div>` : ''}
     ${o.closeReason ? `<div class="rejectbox">关单原因：${esc(o.closeReason)} · ${esc(o.closedAt || '')}</div>` : ''}
