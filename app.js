@@ -1010,7 +1010,8 @@ function shotSrc(p) {
 function showOrder(id) {
   const o = D.orders.filter(x => x.id === id)[0];
   if (!o) return;
-  const shots = (o.shots || []).map((s, i) => `<figure class="shot">
+  const badShots = (o.shots || []).filter(s => !s || /^wxfile:/.test(s));
+  const shots = (o.shots || []).filter(s => s && !/^wxfile:/.test(s)).map((s, i) => `<figure class="shot">
       <img src="${esc(shotSrc(s))}" alt="付款截图 ${i + 1}" data-zoom="${esc(shotSrc(s))}">
       <figcaption>付款截图 ${i + 1}</figcaption>
     </figure>`).join('') || '<div class="muted">学员尚未上传截图</div>';
