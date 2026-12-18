@@ -159,6 +159,14 @@ function badge(st) {
   return '<span class="st ' + (SC[st] || '') + '">' + st + '</span>';
 }
 
+/* 金额统一显示：数字与「¥1,980.00」都归成带千分位的字符串 */
+function moneyText(v) {
+  if (v === undefined || v === null || v === '') return '—';
+  const n = Number(String(v).replace(/[^\d.]/g, ''));
+  if (isNaN(n)) return String(v);
+  return '¥' + n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 /* ---------------- 概览 ---------------- */
 function viewOverview() {
   const waitAudit = D.orders.filter(o => o.st === '待审核').length;
@@ -185,7 +193,7 @@ function viewOverview() {
         <td class="muted num">${o.id}</td>
         <td>${esc(o.student ? o.student.name : '李明')}</td>
         <td>${esc(o.name)}</td>
-        <td class="num">${esc(o.amount)}</td>
+        <td class="num">${moneyText(o.amount)}</td>
         <td>${badge(o.st)}</td>
         <td class="muted">${esc(o.time || '刚刚')}</td>
         <td><span class="link" data-order="${o.id}">处理</span></td>
@@ -295,13 +303,14 @@ function viewOrders() {
         <td class="muted num">${o.id}</td>
         <td>${esc(o.student ? o.student.name : '李明')}<br><span class="muted" style="font-size:11px">${esc(o.student ? o.student.phone : '156****6792')}</span></td>
         <td>${esc(o.name)}</td>
-        <td class="num">${esc(o.amount)}</td>
+        <td class="num">${moneyText(o.amount)}</td>
         <td>${badge(o.st)}</td>
         <td class="muted">${esc(o.pay || '—')}${o.reject ? '<br><span style="color:#8A3A3A;font-size:11px">驳回：' + esc(o.reject) + '</span>' : ''}</td>
         <td class="muted num">${esc(o.time || '刚刚')}</td>
         <td nowrap>
-          <span class="link" data-order="${o.id}">截图</span>
+          <span class="link" data-order="${o.id}">详情</span>
           ${o.st === '待审核' ? ' · <span class="link" data-confirm="' + o.id + '">确认收款</span> · <span class="link" data-reject="' + o.id + '">驳回</span>' : ''}
+          ${o.st !== '已分班' && o.st !== '已关闭' ? ' · <span class="link" data-closeorder="' + o.id + '">关单</span>' : ''}
         </td>
       </tr>`).join('') || '<tr><td colspan="8" class="emptystate">没有订单</td></tr>'}
       </tbody>
@@ -335,18 +344,23 @@ function viewClasses() {
   </div>
 
   <div class="card" style="padding:0;overflow:hidden">
-    <div style="padding:16px 18px"><b>班级列表</b></div>
+    <div style="padding:16px 18px;display:flex;align-items:center;justify-content:space-between">
+      <b>班级列表（${D.classes.length}）</b>
+      <button class="btn small primary" data-newclass>新建班级</button>
+    </div>
     <table class="tbl">
-      <thead><tr><th>班级</th><th>班主任</th><th>人数</th><th>时间</th><th>地点</th><th>进度</th></tr></thead>
+      <thead><tr><th>班级</th><th>班主任</th><th>人数</th><th>时间</th><th>地点</th><th>进度</th><th>状态</th><th></th></tr></thead>
       <tbody>
       ${D.classes.map(c => `<tr>
         <td>${esc(c.name)}</td>
-        <td>${esc(c.teacher)}</td>
+        <td>${esc(c.teacher)}<br><span class="muted" style="font-size:11px">${esc(c.phone || '')}</span></td>
         <td class="num">${c.people}</td>
         <td class="muted">${esc(c.time)}</td>
         <td class="muted">${esc(c.room)}</td>
         <td class="muted num">${c.prog}/${c.total}</td>
-      </tr>`).join('')}
+        <td class="muted">${esc(c.st || '招生中')}</td>
+        <td><span class="link" data-editclass="${c.id}">编辑</span></td>
+      </tr>`).join('') || '<tr><td colspan="8" class="emptystate">还没有班级</td></tr>'}
       </tbody>
     </table>
   </div>`;
@@ -921,8 +935,13 @@ document.addEventListener('click', e => {
   const delRow = e.target.closest('.delrow');
   if (delRow) { const row = delRow.closest('[data-trow],[data-lrow]'); if (row) row.remove(); return; }
 
-  const t = e.target.closest('[data-m],[data-jump],[data-otab],[data-cfilter],[data-pcat],[data-ccat],[data-order],[data-confirm],[data-reject],[data-assign],[data-newproject],[data-editproject],[data-newcontent],[data-editcontent],[data-newcase],[data-editcase],[data-delcase],[data-close],[data-export],[data-bpick],[data-pickid],[data-pickcancel],[data-bclear]');
+  const t = e.target.closest('[data-m],[data-jump],[data-otab],[data-cfilter],[data-pcat],[data-ccat],[data-order],[data-confirm],[data-reject],[data-assign],[data-closeorder],[data-newclass],[data-editclass],[data-zoom],[data-newproject],[data-editproject],[data-newcontent],[data-editcontent],[data-newcase],[data-editcase],[data-delcase],[data-close],[data-export],[data-bpick],[data-pickid],[data-pickcancel],[data-bclear]');
   if (!t) return;
+
+  if (t.dataset.zoom) { zoomShot(t.dataset.zoom); return; }
+  if (t.dataset.closeorder) { showClose(t.dataset.closeorder); return; }
+  if (t.dataset.newclass) { editClass(null); return; }
+  if (t.dataset.editclass) { editClass(t.dataset.editclass); return; }
 
   if (t.dataset.m) { S.m = t.dataset.m; S.kw = ''; render(); return; }
   if (t.dataset.jump) { S.m = t.dataset.jump; render(); return; }
@@ -982,23 +1001,36 @@ function filterOrders(kw) {
 }
 
 /* 订单详情 */
+function shotSrc(p) {
+  if (!p) return '';
+  if (/^(http|https|data|wxfile|cloud):/.test(p)) return p;
+  return fileUrl(p);
+}
+
 function showOrder(id) {
   const o = D.orders.filter(x => x.id === id)[0];
   if (!o) return;
-  const shots = (o.shots || []).map((s, i) => `<div class="shot">付款截图 ${i + 1}<br><span style="font-size:11px">（演示占位，真版读云存储）</span></div>`).join('') || '<div class="muted">学员尚未上传截图</div>';
+  const shots = (o.shots || []).map((s, i) => `<figure class="shot">
+      <img src="${esc(shotSrc(s))}" alt="付款截图 ${i + 1}" data-zoom="${esc(shotSrc(s))}">
+      <figcaption>付款截图 ${i + 1}</figcaption>
+    </figure>`).join('') || '<div class="muted">学员尚未上传截图</div>';
   openModal(`
     <h3>订单 ${o.id}</h3>
     <div class="grid2">
-      <div class="field"><label>项目</label><div>${esc(o.name)}</div></div>
-      <div class="field"><label>金额</label><div>${esc(o.amount)}</div></div>
-      <div class="field"><label>学员</label><div>${esc(o.student ? o.student.name : '李明')} · ${esc(o.student ? o.student.phone : '156****6792')}</div></div>
+      <div class="field"><label>项目</label><div>${esc(o.projectName || o.name)}</div></div>
+      <div class="field"><label>金额</label><div>${moneyText(o.amount)}</div></div>
+      <div class="field"><label>学员</label><div>${esc(o.student ? o.student.name : '李明')} · ${esc(o.phone || (o.student ? o.student.phone : '156****6792'))}</div></div>
       <div class="field"><label>状态</label><div>${badge(o.st)}</div></div>
+      <div class="field"><label>教学点</label><div>${esc(o.site || '—')}</div></div>
+      <div class="field"><label>提交时间</label><div>${esc((o.date || '') + ' ' + (o.time || ''))}</div></div>
     </div>
-    ${o.student ? `<div class="field"><label>报名信息</label><div class="muted">${esc(o.student.idType || '居民身份证')} ${esc(o.student.idNo || '')} · ${esc(o.student.edu || '')} · 来源：${esc((o.student.sources || []).join('、'))}</div></div>` : ''}
-    <div class="field"><label>付款截图</label><div class="shots">${shots}</div></div>
+    ${o.student ? `<div class="field"><label>报名信息</label><div class="muted">${esc(o.student.idType || '居民身份证')} ${esc(o.student.idNo || '')} · ${esc(o.student.edu || '')} · 来源：${esc((o.student.sources || []).join('、')) || '—'}</div></div>` : ''}
+    <div class="field"><label>付款截图${o.shots && o.shots.length ? '（点图放大）' : ''}</label><div class="shots">${shots}</div></div>
     ${o.reject ? `<div class="rejectbox">上次驳回原因：${esc(o.reject)}</div>` : ''}
+    ${o.closeReason ? `<div class="rejectbox">关单原因：${esc(o.closeReason)} · ${esc(o.closedAt || '')}</div>` : ''}
     <div class="acts">
       <button class="btn" data-close>关闭</button>
+      ${o.st !== '已分班' && o.st !== '已关闭' ? `<button class="btn danger" data-closeorder="${o.id}">关单</button>` : ''}
       ${o.st === '待审核' ? `<button class="btn danger" data-reject="${o.id}">驳回</button><button class="btn primary" data-confirm="${o.id}">确认收款</button>` : ''}
     </div>
   `);
@@ -1084,6 +1116,102 @@ async function assignOrder(id) {
   cls.people += 1;
   render();
   toast('已分入 ' + cls.name);
+}
+
+/* ---------- 付款截图放大 / 后台关单 ---------- */
+function zoomShot(src) {
+  openModal(`<div style="text-align:center"><img class="imgzoom" src="${esc(src)}" alt="付款截图"></div>
+    <div class="acts"><button class="btn" data-close>关闭</button></div>`);
+}
+
+function showClose(id) {
+  const o = D.orders.filter(x => x.id === id)[0];
+  if (!o) return;
+  openModal(`
+    <h3>关单 ${o.id}</h3>
+    <div class="field"><label>当前状态</label><div>${badge(o.st)}</div></div>
+    <div class="field"><label>关单原因（内部留痕，学员端不会看到）</label>
+      <textarea id="closeTxt" placeholder="例如：学员来电放弃报名 / 超过 7 天未上传付款截图">超过 7 天未上传付款截图，自动关单</textarea>
+    </div>
+    <div class="acts">
+      <button class="btn" data-close>取消</button>
+      <button class="btn danger" id="doClose">确认关单</button>
+    </div>
+  `);
+  $('#doClose').onclick = async () => {
+    const txt = $('#closeTxt').value.trim();
+    if (Api.isRemote()) {
+      try {
+        const r = await Api.call('adminClose', { orderId: id, reason: txt });
+        Object.assign(o, r);
+        closeModal();
+        render();
+        toast('已关单（已写回服务端）');
+      } catch (e) { toast('关单失败：' + e.message); }
+      return;
+    }
+    o.st = '已关闭';
+    o.pay = '后台已关单';
+    o.closeReason = txt || '后台关单';
+    o.closedAt = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    closeModal();
+    render();
+    toast('已关单');
+  };
+}
+
+/* ---------- 班级新建 / 编辑 ---------- */
+function editClass(id) {
+  const c = id ? D.classes.filter(x => x.id === id)[0] : null;
+  const v = c || { name: '', teacher: '', phone: '', time: '', room: '', st: '招生中', people: 0, prog: 0, total: 16 };
+  const opts = ['招生中', '进行中', '已结束'];
+  openModal(`
+    <h3>${c ? '编辑班级 · ' + esc(c.name) : '新建班级'}</h3>
+    <div class="grid2">
+      <div class="field"><label>班级名称</label><input id="clsName" value="${esc(v.name)}" placeholder="例：书法研修班（2026春季2班）"></div>
+      <div class="field"><label>状态</label><select id="clsSt">${opts.map(s => `<option value="${s}" ${v.st === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+      <div class="field"><label>班主任</label><input id="clsTeacher" value="${esc(v.teacher)}" placeholder="姓名"></div>
+      <div class="field"><label>联系电话</label><input id="clsPhone" value="${esc(v.phone || '')}" placeholder="0531-8652 0011"></div>
+      <div class="field"><label>上课时间</label><input id="clsTime" value="${esc(v.time)}" placeholder="每周三 19:00-21:00"></div>
+      <div class="field"><label>教室</label><input id="clsRoom" value="${esc(v.room)}" placeholder="济南历下校区 A305"></div>
+      <div class="field"><label>已报人数</label><input id="clsPeople" value="${v.people || 0}" placeholder="0"></div>
+      <div class="field"><label>已上 / 总课时</label><div style="display:flex;gap:8px"><input id="clsProg" value="${v.prog || 0}" placeholder="0"><input id="clsTotal" value="${v.total || 16}" placeholder="16"></div></div>
+    </div>
+    <div class="acts">
+      <button class="btn" data-close>取消</button>
+      <button class="btn primary" id="doClass">${c ? '保存' : '创建'}</button>
+    </div>
+  `);
+  $('#doClass').onclick = async () => {
+    const item = {
+      id: c ? c.id : undefined,
+      name: $('#clsName').value.trim(),
+      st: $('#clsSt').value,
+      teacher: $('#clsTeacher').value.trim(),
+      phone: $('#clsPhone').value.trim(),
+      time: $('#clsTime').value.trim(),
+      room: $('#clsRoom').value.trim(),
+      people: Number($('#clsPeople').value) || 0,
+      prog: Number($('#clsProg').value) || 0,
+      total: Number($('#clsTotal').value) || 16
+    };
+    if (!item.name) { toast('班级名称不能为空'); return; }
+    if (Api.isRemote()) {
+      try {
+        const r = await Api.call('adminClassSave', { item });
+        if (c) Object.assign(c, r); else D.classes.unshift(r);
+        closeModal();
+        render();
+        toast((c ? '班级已保存' : '班级已创建') + '（已写回服务端）');
+      } catch (e) { toast('保存失败：' + e.message); }
+      return;
+    }
+    if (c) Object.assign(c, item, { id: c.id });
+    else D.classes.unshift(Object.assign({ id: 'c' + (D.classes.length + 1), sched: [], notices: [], prog: 0, total: 16 }, item));
+    closeModal();
+    render();
+    toast(c ? '班级已保存' : '班级已创建');
+  };
 }
 
 /* ---------- 详情字段编辑：封面 / 简介 / 师资 / 课程安排 ---------- */
