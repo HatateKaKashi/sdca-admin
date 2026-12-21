@@ -175,12 +175,12 @@ function badge(st) {
   return '<span class="st ' + (SC[st] || '') + '">' + st + '</span>';
 }
 
-/* 金额统一显示：数字与「¥1,980.00」都归成带千分位的字符串 */
+/* 金额统一显示：数字与「¥1,980.00」等写法都归成「￥1980.00」——全角￥、无千分位、固定两位小数 */
 function moneyText(v) {
   if (v === undefined || v === null || v === '') return '—';
   const n = Number(String(v).replace(/[^\d.]/g, ''));
   if (isNaN(n)) return String(v);
-  return '¥' + n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return '￥' + n.toFixed(2);
 }
 
 /* ---------------- 概览 ---------------- */
