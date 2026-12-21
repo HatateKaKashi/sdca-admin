@@ -1,6 +1,6 @@
 /* 继续教育管理后台 · 演示版（纯前端 + 假数据） */
 const D = window.DATA;
-const S = { m: 'overview', orderTab: '全部', kw: '', contentStatus: '全部', projectCat: '全部', caseCat: '全部' };
+const S = { m: 'overview', orderTab: '全部', kw: '', contentStatus: '全部', projectCat: '全部', caseCat: '全部', accounts: null };
 
 const CATS = ['成人教育', '山艺夜校', '银龄学堂', '美育学堂', '研修培训', '艺术考级', '艺术研学', '语言培训'];
 const SITES = ['济南A', '济南B', '济南C'];
@@ -62,6 +62,9 @@ const Api = {
   mode: 'local',
   base: (window.SDCA_API_BASE || '').replace(/\/$/, ''),
   tok: '',
+  role: '',
+  name: '',
+  perms: [],
   at: '',
   async call(name, params) {
     const p = Object.assign({ token: this.tok }, params || {});
@@ -98,14 +101,17 @@ const Api = {
   restore() {
     try {
       const d = JSON.parse(localStorage.getItem(TOK_KEY) || 'null');
-      if (d && d.exp > Date.now()) { this.tok = d.token; return true; }
+      if (d && d.exp > Date.now()) { this.tok = d.token; this.perms = d.perms || []; this.role = d.role || ''; this.name = d.name || ''; return true; }
     } catch (e) {}
     return false;
   },
   async login(user, pass) {
     const d = await this.call('adminLogin', { user, pass });
     this.tok = d.token;
-    localStorage.setItem(TOK_KEY, JSON.stringify({ token: d.token, exp: d.exp, name: d.name }));
+    this.perms = d.perms || [];
+    this.role = d.role || '';
+    this.name = d.name || '';
+    localStorage.setItem(TOK_KEY, JSON.stringify({ token: d.token, exp: d.exp, name: d.name, role: d.role, perms: this.perms }));
     return d;
   },
   async logout() {
@@ -377,31 +383,116 @@ function viewClasses() {
 }
 
 /* ---------------- 权限管理 ---------------- */
+const ALL_PERMS = ['内容', '项目', '订单', '分班', '权限', '统计'];
+
+function roleLabel(perms) {
+  if ((perms || []).length === ALL_PERMS.length) return '超级管理员';
+  return (perms || []).join(' / ') || '无权限';
+}
+
 function viewRoles() {
+  if (Api.isRemote() && !S.accounts) {
+    loadAccounts();
+    return '<div class="card" style="padding:22px" class="muted">正在读取账号…</div>';
+  }
+  const list = Api.isRemote() ? (S.accounts || []) : D.roles.map(r => ({ user: r.id, name: r.who, role: r.name, perms: r.perms, status: '启用', pass: '' }));
+  const canEdit = (Api.perms || []).indexOf('权限') > -1 && (!Api.role || Api.role === '超级管理员');
   return `
-  <div class="roles">
-    ${D.roles.map(r => `<div class="role-card">
-      <b>${esc(r.name)}</b>
-      <div class="who">${esc(r.who)}</div>
-      <div class="perms">${D.perms.map(p => `<span class="p ${r.perms.indexOf(p) > -1 ? '' : 'off'}">${p}</span>`).join('')}</div>
-    </div>`).join('')}
+  <div class="filters">
+    <span class="muted">共 ${list.length} 个账号</span>
+    ${canEdit ? '<button class="btn primary small" data-newacc>+ 新建账号</button>' : ''}
   </div>
-  <div class="card" style="margin-top:16px;padding:0;overflow:hidden">
+  <div class="card" style="padding:0;overflow:hidden">
     <table class="tbl">
-      <thead><tr><th>成员</th><th>角色</th><th>可操作模块</th><th>状态</th></tr></thead>
+      <thead><tr><th>账号</th><th>姓名 / 角色</th><th>可操作模块</th><th>状态</th><th></th></tr></thead>
       <tbody>
-      ${D.roles.map(r => `<tr>
-        <td>${esc(r.who)}</td>
-        <td class="muted">${esc(r.name)}</td>
-        <td class="muted">${r.perms.join(' / ')}</td>
-        <td><span class="st done">启用</span></td>
-      </tr>`).join('')}
+      ${list.map(a => `<tr>
+        <td><b>${esc(a.user)}</b>${a.pass ? `<div class="muted" style="font-size:12px">口令 ${esc(a.pass)}</div>` : ''}</td>
+        <td>${esc(a.name)}<div class="muted" style="font-size:12px">${esc(a.role || roleLabel(a.perms))}</div></td>
+        <td class="muted">${(a.perms || []).map(p => `<span class="p">${p}</span>`).join(' ')}</td>
+        <td>${a.status === '停用' ? '<span class="st closed">停用</span>' : '<span class="st done">启用</span>'}</td>
+        <td>${canEdit ? `<span class="link" data-acc="${esc(a.user)}">编辑</span>${a.user === 'admin' ? '' : ` · <span class="link" data-accdel="${esc(a.user)}">删除</span>`}` : ''}</td>
+      </tr>`).join('') || '<tr><td colspan="5" class="muted">还没有账号</td></tr>'}
       </tbody>
     </table>
   </div>
   <div class="rejectbox" style="margin-top:16px;background:var(--fill);border-color:var(--line);color:var(--sub)">
-    提审前要落实：收款核对、分班、内容发布三个权限至少各有一个真实负责人；权限名单由甲方书面确认，不能由开发方代填。
+    当前为验收演示账号，口令统一 sdca2026；正式上线前请按甲方书面名单替换，演示账号验收后清空。
   </div>`;
+}
+
+async function loadAccounts() {
+  try {
+    const r = await Api.call('adminAccounts', {});
+    S.accounts = r || [];
+  } catch (e) {
+    toast('账号读取失败：' + e.message);
+    S.accounts = [];
+  }
+  if (S.m === 'roles') render();
+}
+
+function editAccount(user) {
+  const a = (S.accounts || []).filter(x => x.user === user)[0] || { user: '', name: '', role: '', perms: [], status: '启用', pass: '' };
+  const isNew = !user;
+  openModal(`
+    <h3>${isNew ? '新建账号' : '编辑账号 · ' + esc(a.user)}</h3>
+    <div class="grid2">
+      <div class="field"><label>登录账号</label><input id="accUser" value="${esc(a.user)}" ${isNew ? '' : 'disabled'} placeholder="字母开头，如 jiaowu"></div>
+      <div class="field"><label>姓名</label><input id="accName" value="${esc(a.name)}" placeholder="真实姓名"></div>
+      <div class="field"><label>角色名</label><input id="accRole" value="${esc(a.role)}" placeholder="如 教务专员"></div>
+      <div class="field"><label>状态</label><select id="accStatus">
+        <option value="启用" ${a.status !== '停用' ? 'selected' : ''}>启用</option>
+        <option value="停用" ${a.status === '停用' ? 'selected' : ''}>停用</option>
+      </select></div>
+      <div class="field"><label>${isNew ? '初始口令' : '重置口令（留空不改）'}</label><input id="accPass" value="" placeholder="${isNew ? '至少 6 位' : '不修改请留空'}"></div>
+    </div>
+    <div class="field"><label>可操作模块</label>
+      <div style="display:flex;gap:14px;flex-wrap:wrap">
+        ${ALL_PERMS.map(p => `<label style="display:flex;align-items:center;gap:6px"><input type="checkbox" class="accPerm" value="${p}" ${(a.perms || []).indexOf(p) > -1 ? 'checked' : ''}>${p}</label>`).join('')}
+      </div>
+    </div>
+    <div class="acts">
+      <button class="btn" data-close>取消</button>
+      <button class="btn primary" id="doAcc">${isNew ? '创建' : '保存'}</button>
+    </div>
+  `);
+  $('#doAcc').onclick = async () => {
+    const item = {
+      user: $('#accUser').value.trim(),
+      name: $('#accName').value.trim(),
+      role: $('#accRole').value.trim(),
+      status: $('#accStatus').value,
+      perms: Array.from(document.querySelectorAll('.accPerm')).filter(x => x.checked).map(x => x.value)
+    };
+    const pass = $('#accPass').value.trim();
+    if (pass) item.pass = pass;
+    if (!item.name) { toast('姓名不能为空'); return; }
+    if (!item.perms.length) { toast('至少勾选一个模块'); return; }
+    if (!Api.isRemote()) { toast('离线演示模式不能改账号，请连后端'); return; }
+    try {
+      await Api.call('adminAccountSave', { item });
+      closeModal();
+      S.accounts = null;
+      render();
+      toast(isNew ? '账号已创建' : '账号已保存');
+    } catch (e) { toast('保存失败：' + e.message); }
+  };
+}
+
+async function deleteAccount(user) {
+  const ok = await new Promise(resolve => {
+    openModal(`<h3>删除账号</h3><p>确认删除 <b>${esc(user)}</b>？删除后该账号立即无法登录。</p>
+      <div class="acts"><button class="btn" data-close>取消</button><button class="btn primary" id="doDel">确认删除</button></div>`);
+    $('#doDel').onclick = () => { closeModal(); resolve(true); };
+  });
+  if (!ok) return;
+  try {
+    await Api.call('adminAccountDelete', { user });
+    S.accounts = null;
+    render();
+    toast('已删除 ' + user);
+  } catch (e) { toast('删除失败：' + e.message); }
 }
 
 /* ---------------- 统计 ---------------- */
@@ -953,6 +1044,9 @@ document.addEventListener('click', e => {
   if (t.dataset.closeorder) { showClose(t.dataset.closeorder); return; }
   if (t.dataset.newclass) { editClass(null); return; }
   if (t.dataset.editclass) { editClass(t.dataset.editclass); return; }
+  if (t.dataset.newacc !== undefined) { editAccount(null); return; }
+  if (t.dataset.acc) { editAccount(t.dataset.acc); return; }
+  if (t.dataset.accdel) { deleteAccount(t.dataset.accdel); return; }
 
   if (t.dataset.m) { S.m = t.dataset.m; S.kw = ''; render(); return; }
   if (t.dataset.jump) { S.m = t.dataset.jump; render(); return; }
@@ -1584,8 +1678,29 @@ function bindSideLinks() {
   };
 }
 
-async function enterApp() {
-  const gate = document.querySelector('#gate');
+/* 菜单按账号权限显示：没有的模块直接不出现，避免点进去看报错 */
+const MODULE_PERM = { contents: '内容', cases: '内容', site: '内容', projects: '项目', orders: '订单', classes: '分班', roles: '权限', stats: '统计' };
+function applyPerms() {
+  const perms = Api.perms || [];
+  document.querySelectorAll('#nav a').forEach(a => {
+    const need = MODULE_PERM[a.dataset.m];
+    a.style.display = (!need || perms.indexOf(need) > -1) ? '' : 'none';
+  });
+  const cur = document.querySelector('#nav a[data-m="' + S.m + '"]');
+  if (cur && cur.style.display === 'none') S.m = 'overview';
+  // 重置演示数据会清空全部订单，只有超级管理员看得到
+  const rst = document.querySelector('#resetLink');
+  if (rst) rst.style.display = (Api.isRemote() && Api.role !== '超级管理员') ? 'none' : '';
+}
+
+function paintWho() {
+  const el = document.querySelector('#whoName');
+  if (!el) return;
+  const me = Api.isRemote() ? { name: Api.name || '管理员', role: Api.role || '' } : { name: '李康', role: '超级管理员' };
+  el.textContent = me.name + (me.role ? ' · ' + me.role : '');
+}
+
+async function enterApp() {  const gate = document.querySelector('#gate');
   if (gate) gate.classList.remove('on');
 
   if (Api.isRemote()) {
@@ -1607,6 +1722,12 @@ async function enterApp() {
       toast('后端连接失败，已切回本机演示数据');
     }
   }
+
+  if (Api.isRemote() && (!Api.perms || !Api.perms.length)) {
+    try { const me = await Api.call('adminMe', {}); Api.perms = me.perms || []; Api.role = me.role || ''; Api.name = me.name || ''; } catch (e) {}
+  }
+  applyPerms();
+  paintWho();
 
   if (!Api.isRemote()) {
     const restored = Store.load();
