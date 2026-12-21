@@ -191,7 +191,7 @@ function viewOverview() {
     <div class="kpi"><span>待审核截图</span><b>${waitAudit}<em>需今天处理</em></b></div>
     <div class="kpi"><span>待分班</span><b>${waitAssign}</b></div>
     <div class="kpi"><span>待付款确认</span><b>${waitPay}</b></div>
-    <div class="kpi"><span>在招项目 / 应收</span><b>${D.projects.length}<em>¥${amount}</em></b></div>
+    <div class="kpi"><span>在招项目 / 应收</span><b>${D.projects.length}<em>¥${amount.toLocaleString('zh-CN')}</em></b></div>
   </div>
 
   <div class="card">
@@ -448,7 +448,9 @@ function normOrder(o) {
   return {
     id: String(o.id || ''),
     st: String(o.st || ''),
-    project: String((serverSide ? o.projectName : o.name) || (p && p.name) || ''),
+    // 项目名以项目表为准，避免「书法研修班 2026」和「书法研修班」在统计里拆成两行
+    pid: String(o.projectId || (p && p.id) || ''),
+    project: String((p && p.name) || (serverSide ? o.projectName : o.name) || ''),
     cat: (p && p.cat) || '未关联板块',
     site: String(o.site || (p && p.site) || ''),
     student: serverSide ? String(o.name || '') : String((o.student && o.student.name) || ''),
@@ -491,8 +493,8 @@ function statsModel() {
 
   const projMap = {};
   orders.forEach(o => {
-    const k = o.project || '未关联项目';
-    if (!projMap[k]) projMap[k] = { name: k, cat: o.cat, site: o.site, n: 0, amount: 0, received: 0, pending: 0 };
+    const k = o.pid || o.project || '未关联项目';
+    if (!projMap[k]) projMap[k] = { name: o.project || '未关联项目', cat: o.cat, site: o.site, n: 0, amount: 0, received: 0, pending: 0 };
     const p = projMap[k];
     p.n += 1;
     if (o.st !== '已关闭') p.amount += o.amount;
@@ -501,7 +503,6 @@ function statsModel() {
     if (!p.site && o.site) p.site = o.site;
   });
   const projects = Object.keys(projMap).map(k => projMap[k]).sort((a, b) => b.n - a.n);
-
   const stuMap = {};
   orders.forEach(o => {
     if (!o.student) return;
