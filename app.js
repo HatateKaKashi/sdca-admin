@@ -197,7 +197,7 @@ function viewOverview() {
     <div class="kpi"><span>待审核截图</span><b>${waitAudit}<em>需今天处理</em></b></div>
     <div class="kpi"><span>待分班</span><b>${waitAssign}</b></div>
     <div class="kpi"><span>待付款确认</span><b>${waitPay}</b></div>
-    <div class="kpi"><span>在招项目 / 应收</span><b>${D.projects.length}<em>¥${amount.toLocaleString('zh-CN')}</em></b></div>
+    <div class="kpi"><span>在招项目 / 应收</span><b>${D.projects.length}<em>${moneyText(amount)}</em></b></div>
   </div>
 
   <div class="card">
@@ -262,7 +262,7 @@ function viewProjects() {
         <td>${esc(p.name)}</td>
         <td class="muted">${esc(p.cat)}</td>
         <td class="muted">${esc(p.site)}</td>
-        <td class="num">¥${p.price}</td>
+        <td class="num">${moneyText(p.price)}</td>
         <td class="muted num">${esc(p.deadline)}</td>
         <td class="muted">${esc(p.hours)}</td>
         <td><span class="link" data-editproject="${p.id}">编辑</span></td>
@@ -293,7 +293,7 @@ function viewCases() {
         <td class="num">${c.people}</td>
         <td class="muted num">${esc(c.deadline)}</td>
         <td class="muted">${esc(c.hours)}</td>
-        <td class="num">¥${c.price}</td>
+        <td class="num">${moneyText(c.price)}</td>
         <td><span class="st closed">已结束</span></td>
         <td nowrap><span class="link" data-editcase="${c.id}">编辑</span> · <span class="link" data-delcase="${c.id}">删除</span></td>
       </tr>`).join('') || '<tr><td colspan="8" class="emptystate">没有案例</td></tr>'}
@@ -626,9 +626,9 @@ function viewStats() {
 
   <div class="kpis" style="grid-template-columns:repeat(4,1fr)">
     <div class="kpi"><span>订单总数</span><b>${m.total}<em>含关闭 ${m.byStatus.find(x => x.s === '已关闭').n}</em></b></div>
-    <div class="kpi"><span>应收金额</span><b>¥${m.receivable.toLocaleString('zh-CN')}</b></div>
-    <div class="kpi"><span>已收金额</span><b>¥${m.received.toLocaleString('zh-CN')}<em>待分班 + 已分班</em></b></div>
-    <div class="kpi"><span>平均客单价</span><b>¥${Math.round(m.avg).toLocaleString('zh-CN')}</b></div>
+    <div class="kpi"><span>应收金额</span><b>${moneyText(m.receivable)}</b></div>
+    <div class="kpi"><span>已收金额</span><b>${moneyText(m.received)}<em>待分班 + 已分班</em></b></div>
+    <div class="kpi"><span>平均客单价</span><b>${moneyText(m.avg)}</b></div>
   </div>
 
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
@@ -656,8 +656,8 @@ function viewStats() {
         <td class="muted">${esc(p.cat)}</td>
         <td class="muted">${esc(p.site || '—')}</td>
         <td class="num">${p.n}</td>
-        <td class="num">¥${p.amount.toLocaleString('zh-CN')}</td>
-        <td class="num">¥${p.received.toLocaleString('zh-CN')}</td>
+        <td class="num">${moneyText(p.amount)}</td>
+        <td class="num">${moneyText(p.received)}</td>
         <td class="num">${p.pending}</td>
       </tr>`).join('') || '<tr><td colspan="7" class="muted">暂无订单</td></tr>'}
       </tbody>
@@ -672,8 +672,8 @@ function viewStats() {
       ${m.months.map(x => `<tr>
         <td class="num">${esc(x.m)}</td>
         <td class="num">${x.n}</td>
-        <td class="num">¥${x.amount.toLocaleString('zh-CN')}</td>
-        <td class="num">¥${x.received.toLocaleString('zh-CN')}</td>
+        <td class="num">${moneyText(x.amount)}</td>
+        <td class="num">${moneyText(x.received)}</td>
       </tr>`).join('') || '<tr><td colspan="4" class="muted">暂无订单</td></tr>'}
       </tbody>
     </table>
@@ -688,7 +688,7 @@ function viewStats() {
         <td>${esc(u.name)}</td>
         <td class="muted">${esc(u.phone || '—')}</td>
         <td class="num">${u.n}</td>
-        <td class="num">¥${amountNum(u.amount).toLocaleString('zh-CN')}</td>
+        <td class="num">${moneyText(amountNum(u.amount))}</td>
         <td class="muted num">${esc(u.last || '—')}</td>
       </tr>`).join('') || '<tr><td colspan="5" class="muted">暂无学员数据</td></tr>'}
       </tbody>
