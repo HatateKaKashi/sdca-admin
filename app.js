@@ -84,8 +84,16 @@ const Api = {
     return body.data;
   },
   async probe() {
-    try { await this.call('ping', {}); this.mode = 'remote'; return true; }
-    catch (e) { console.warn('[probe]', e && e.message, e && e.code); this.mode = 'local'; return false; }
+    // 隧道/公网访问首次可能慢，连续试 3 次再判定离线，避免误显示“未接后端”
+    for (let i = 0; i < 3; i++) {
+      try { await this.call('ping', {}); this.mode = 'remote'; return true; }
+      catch (e) {
+        console.warn('[probe]', i + 1, e && e.message, e && e.code);
+        if (i < 2) await new Promise(r => setTimeout(r, 1500));
+      }
+    }
+    this.mode = 'local';
+    return false;
   },
   restore() {
     try {
@@ -107,6 +115,8 @@ const Api = {
   },
   isRemote() { return this.mode === 'remote'; }
 };
+
+window.__sdcaApi = Api;
 
 function paintStoreTip() {
   const tip = $('#saveTip');
