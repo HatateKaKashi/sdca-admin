@@ -16,6 +16,15 @@ const AUTH_KEY = 'sdca-admin-auth';
 const DEMO_PASS = 'sdca2026';
 const AUTH_HOURS = 12;
 
+/* 离线演示账号：与后端 5 个账号同名同权限，保证 Pages 和后端两套演示口径一致 */
+const SEED_LOCAL_ACCOUNTS = [
+  { user: 'admin', name: '李康', role: '超级管理员', perms: ['内容', '项目', '订单', '分班', '权限', '统计'], status: '启用', pass: DEMO_PASS },
+  { user: 'jiaowu', name: '王敏', role: '教务专员', perms: ['内容', '订单', '分班', '统计'], status: '启用', pass: DEMO_PASS },
+  { user: 'zhaosheng', name: '刘洋', role: '招生专员', perms: ['内容', '项目', '统计'], status: '启用', pass: DEMO_PASS },
+  { user: 'caiwu', name: '陈静', role: '财务', perms: ['订单', '统计'], status: '启用', pass: DEMO_PASS },
+  { user: 'kefu', name: '赵蕾', role: '客服', perms: ['订单'], status: '停用', pass: DEMO_PASS }
+];
+
 const Store = {
   ready: false,
   at: '',
@@ -454,10 +463,7 @@ function initLocalAccounts() {
       if (Array.isArray(s.accounts) && s.accounts.length) { D.accounts = s.accounts; return D.accounts; }
     }
   } catch (e) {}
-  D.accounts = (D.roles || []).map(r => ({
-    user: r.id === 'r1' ? 'admin' : r.id, name: r.who, role: r.name,
-    perms: (r.perms || []).slice(), status: '启用', pass: DEMO_PASS
-  }));
+  D.accounts = SEED_LOCAL_ACCOUNTS.map(a => Object.assign({}, a, { perms: a.perms.slice() }));
   return D.accounts;
 }
 
