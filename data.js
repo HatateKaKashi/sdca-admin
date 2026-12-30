@@ -8,7 +8,7 @@ window.DATA = {
       "cat": "研修培训",
       "site": "济南A",
       "price": 1980,
-      "deadline": "2026-12-20",
+      "deadline": "2027-04-30",
       "hours": "32 课时 · 16 周",
       "cover": "assets/opera.jpg",
       "room": "济南历下校区 A305",
@@ -68,7 +68,7 @@ window.DATA = {
       "cat": "成人教育",
       "site": "济南A",
       "price": 1280,
-      "deadline": "2026-12-31",
+      "deadline": "2027-06-30",
       "hours": "32 课时 · 16 周",
       "cover": "assets/orchestra.jpg",
       "room": "济南历下校区 音乐厅",
@@ -123,7 +123,7 @@ window.DATA = {
       "cat": "美育学堂",
       "site": "济南C",
       "price": 1580,
-      "deadline": "2027-01-15",
+      "deadline": "2027-05-10",
       "hours": "24 课时 · 12 周",
       "cover": "assets/lake.jpg",
       "room": "济南长清校区 B201",
@@ -178,7 +178,7 @@ window.DATA = {
       "cat": "美育学堂",
       "site": "济南B",
       "price": 599,
-      "deadline": "2026-12-18",
+      "deadline": "2027-06-20",
       "hours": "16 课时",
       "cover": "assets/campus.jpg",
       "room": "济南文化东路校区 机房",
@@ -227,7 +227,7 @@ window.DATA = {
       "cat": "艺术考级",
       "site": "济南B",
       "price": 880,
-      "deadline": "2026-12-25",
+      "deadline": "2027-05-20",
       "hours": "20 课时 · 10 周",
       "cover": "assets/lake.jpg",
       "room": "济南文化东路校区 203",
@@ -276,7 +276,7 @@ window.DATA = {
       "cat": "研修培训",
       "site": "济南A",
       "price": 3800,
-      "deadline": "2027-02-28",
+      "deadline": "2027-07-15",
       "hours": "48 课时",
       "cover": "assets/opera.jpg",
       "room": "济南历下校区 画室",
@@ -331,7 +331,7 @@ window.DATA = {
       "cat": "山艺夜校",
       "site": "济南A",
       "price": 880,
-      "deadline": "2026-12-28",
+      "deadline": "2027-05-31",
       "hours": "24 课时 · 12 周",
       "cover": "assets/lake.jpg",
       "room": "济南历下校区 B201",
@@ -386,7 +386,7 @@ window.DATA = {
       "cat": "银龄学堂",
       "site": "济南B",
       "price": 480,
-      "deadline": "2027-01-12",
+      "deadline": "2027-04-25",
       "hours": "20 课时 · 10 周",
       "cover": "assets/orchestra.jpg",
       "room": "济南文化东路校区 音乐教室",
@@ -441,7 +441,7 @@ window.DATA = {
       "cat": "艺术研学",
       "site": "济南C",
       "price": 1280,
-      "deadline": "2026-12-26",
+      "deadline": "2027-06-15",
       "hours": "3 天 2 晚",
       "cover": "assets/campus.jpg",
       "room": "济南长清校区集合 · 淄博博山研学基地",
@@ -491,7 +491,7 @@ window.DATA = {
       "cat": "语言培训",
       "site": "济南B",
       "price": 1280,
-      "deadline": "2027-01-10",
+      "deadline": "2027-06-10",
       "hours": "32 课时 · 16 周",
       "cover": "assets/campus.jpg",
       "room": "济南文化东路校区 B201",
@@ -1233,47 +1233,46 @@ window.DATA = {
     "分班",
     "权限",
     "统计"
-  ]
-,
+  ],
   "banners": [
-  {
-    "img": "assets/campus.jpg",
-    "title": "继续教育 · 终身学习",
-    "sub": "服务社会 · 2026 春季招生",
-    "type": "course",
-    "pid": "p1"
-  },
-  {
-    "img": "assets/orchestra.jpg",
-    "title": "声乐演唱提高班",
-    "sub": "2026 春季 · 零基础可学",
-    "type": "course",
-    "pid": "p2"
-  },
-  {
-    "img": "assets/opera.jpg",
-    "title": "2026 年春季招生简章",
-    "sub": "招生专业 · 报名流程 · 收费标准",
-    "type": "article",
-    "aid": "n1"
-  },
-  {
-    "img": "assets/lake.jpg",
-    "title": "从夜校课堂到舞台",
-    "sub": "校友专访 · 继续教育十年",
-    "type": "article",
-    "aid": "n2"
-  }
-],
+    {
+      "img": "assets/campus.jpg",
+      "title": "继续教育 · 终身学习",
+      "sub": "服务社会 · 2026 春季招生",
+      "type": "course",
+      "pid": "p1"
+    },
+    {
+      "img": "assets/orchestra.jpg",
+      "title": "声乐演唱提高班",
+      "sub": "2026 春季 · 零基础可学",
+      "type": "course",
+      "pid": "p2"
+    },
+    {
+      "img": "assets/opera.jpg",
+      "title": "2026 年春季招生简章",
+      "sub": "招生专业 · 报名流程 · 收费标准",
+      "type": "article",
+      "aid": "n1"
+    },
+    {
+      "img": "assets/lake.jpg",
+      "title": "从夜校课堂到舞台",
+      "sub": "校友专访 · 继续教育十年",
+      "type": "article",
+      "aid": "n2"
+    }
+  ],
   "settings": {
-  "payQr": "",
-  "payQrNote": "收款码待甲方提供，当前为占位图",
-  "service": {
-    "phone": "053186520011",
-    "phoneText": "0531-8652 0011",
-    "wechat": "sdca-jxjy",
-    "hours": "工作日 9:00—17:00"
-  },
-  "updatedAt": ""
-}
+    "payQr": "",
+    "payQrNote": "收款码待甲方提供，当前为占位图",
+    "service": {
+      "phone": "053186520011",
+      "phoneText": "0531-8652 0011",
+      "wechat": "sdca-jxjy",
+      "hours": "工作日 9:00—17:00"
+    },
+    "updatedAt": ""
+  }
 };
