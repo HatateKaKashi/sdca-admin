@@ -24,7 +24,7 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       if (!raw) { this.ready = true; return false; }
       const s = JSON.parse(raw);
-      ['projects', 'orders', 'contents', 'cases', 'banners'].forEach(k => { if (Array.isArray(s[k])) D[k] = s[k]; });
+      ['projects', 'orders', 'contents', 'cases', 'banners', 'accounts'].forEach(k => { if (Array.isArray(s[k]) && s[k].length) D[k] = s[k]; });
       if (s.settings) D.settings = s.settings;
       this.at = s.at || '';
       this.ready = true;
@@ -43,7 +43,7 @@ const Store = {
       const at = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
       localStorage.setItem(STORE_KEY, JSON.stringify({
         v: 1, at, projects: D.projects, orders: D.orders, contents: D.contents, cases: D.cases,
-        banners: D.banners || [], settings: D.settings || null
+        banners: D.banners || [], settings: D.settings || null, accounts: D.accounts || null
       }));
       this.at = at;
       paintStoreTip();
@@ -141,13 +141,27 @@ function persist() {
 }
 
 const Auth = {
-  ok() {
-    try { const a = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); return !!(a && a.exp > Date.now()); } catch (e) { return false; }
+  read() {
+    try { return JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); } catch (e) { return null; }
   },
+  ok() {
+    const a = this.read();
+    return !!(a && a.exp > Date.now());
+  },
+  me() {
+    const a = this.read();
+    return (a && a.exp > Date.now()) ? a : null;
+  },
+  // 离线演示也按账号校验：账号不存在 / 已停用 / 口令错都要拦下来，权限才演示得出效果
   login(user, pass) {
-    if (pass !== DEMO_PASS) return false;
-    localStorage.setItem(AUTH_KEY, JSON.stringify({ u: user || 'admin', exp: Date.now() + AUTH_HOURS * 3600 * 1000 }));
-    return true;
+    const list = initLocalAccounts();
+    const u = String(user || '').trim() || 'admin';
+    const a = list.filter(x => x.user === u)[0];
+    if (!a) return { ok: false, msg: '账号不存在：' + u };
+    if (a.status === '停用') return { ok: false, msg: '账号已停用，请联系超级管理员' };
+    if (pass !== String(a.pass || DEMO_PASS)) return { ok: false, msg: '口令不正确' };
+    localStorage.setItem(AUTH_KEY, JSON.stringify({ u: a.user, name: a.name, role: a.role, perms: a.perms || [], exp: Date.now() + AUTH_HOURS * 3600 * 1000 }));
+    return { ok: true, name: a.name, role: a.role, perms: a.perms || [] };
   },
   logout() { localStorage.removeItem(AUTH_KEY); }
 };
@@ -356,7 +370,7 @@ function viewClasses() {
         <td class="muted num">${esc(o.time || '刚刚')}</td>
         <td>
           <select data-assignsel="${o.id}" style="border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12px;font-family:inherit">
-            ${opts}
+            <option value="">请选择班级…</option>${opts}
           </select>
         </td>
         <td><button class="btn small primary" data-assign="${o.id}">确认分班</button></td>
@@ -401,8 +415,9 @@ function viewRoles() {
     loadAccounts();
     return '<div class="card" style="padding:22px" class="muted">正在读取账号…</div>';
   }
-  const list = Api.isRemote() ? (S.accounts || []) : D.roles.map(r => ({ user: r.id, name: r.who, role: r.name, perms: r.perms, status: '启用', pass: '' }));
-  const canEdit = (Api.perms || []).indexOf('权限') > -1 && (!Api.role || Api.role === '超级管理员');
+  const list = listAccounts();
+  // 离线演示模式也给完整操作：账号存在浏览器本地，和订单、项目一致
+  const canEdit = !Api.isRemote() || ((Api.perms || []).indexOf('权限') > -1 && (!Api.role || Api.role === '超级管理员'));
   return `
   <div class="filters">
     <span class="muted">共 ${list.length} 个账号</span>
@@ -423,8 +438,31 @@ function viewRoles() {
     </table>
   </div>
   <div class="rejectbox" style="margin-top:16px;background:var(--fill);border-color:var(--line);color:var(--sub)">
-    当前为验收演示账号，口令统一 sdca2026；正式上线前请按甲方书面名单替换，演示账号验收后清空。
+    ${Api.isRemote() ? '账号已写入服务端，重启后台不丢。' : '离线演示模式下账号存在本机浏览器（和订单数据同一份存储），换设备或清缓存会恢复默认 4 个账号。'}
+    正式上线前请按甲方书面名单替换，演示账号验收后清空。
   </div>`;
+}
+
+/* 离线演示账号：跟随内置演示数据，改动落 localStorage */
+function initLocalAccounts() {
+  if (Array.isArray(D.accounts) && D.accounts.length) return D.accounts;
+  // 登录门先于 enterApp 触发，这里直接读一次本机存储，保证新建的账号刷新后还能登录
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) {
+      const s = JSON.parse(raw);
+      if (Array.isArray(s.accounts) && s.accounts.length) { D.accounts = s.accounts; return D.accounts; }
+    }
+  } catch (e) {}
+  D.accounts = (D.roles || []).map(r => ({
+    user: r.id === 'r1' ? 'admin' : r.id, name: r.who, role: r.name,
+    perms: (r.perms || []).slice(), status: '启用', pass: DEMO_PASS
+  }));
+  return D.accounts;
+}
+
+function listAccounts() {
+  return Api.isRemote() ? (S.accounts || []) : initLocalAccounts();
 }
 
 async function loadAccounts() {
@@ -439,7 +477,7 @@ async function loadAccounts() {
 }
 
 function editAccount(user) {
-  const a = (S.accounts || []).filter(x => x.user === user)[0] || { user: '', name: '', role: '', perms: [], status: '启用', pass: '' };
+  const a = listAccounts().filter(x => x.user === user)[0] || { user: '', name: '', role: '', perms: [], status: '启用', pass: '' };
   const isNew = !user;
   const isAdmin = a.user === 'admin';
   openModal(`
@@ -496,11 +534,28 @@ function editAccount(user) {
     if (!item.user) { toast('登录账号不能为空'); return; }
     if (!/^[a-zA-Z][a-zA-Z0-9_]{2,19}$/.test(item.user)) { toast('账号需字母开头，3-20 位字母数字下划线'); return; }
     if (pass && pass.length < 6) { toast('口令至少 6 位'); return; }
-    if (isNew && (S.accounts || []).some(x => x.user === item.user)) { toast('账号 ' + item.user + ' 已存在，请直接编辑它'); return; }
+    if (isNew && listAccounts().some(x => x.user === item.user)) { toast('账号 ' + item.user + ' 已存在，请直接编辑它'); return; }
     if (!item.perms.length) { toast('至少勾选一个模块'); return; }
     if (isAdmin && item.perms.indexOf('权限') < 0) { toast('超级管理员必须保留「权限」模块'); return; }
     if (isAdmin && item.status === '停用') { toast('超级管理员账号不能停用'); return; }
-    if (!Api.isRemote()) { toast('离线演示模式不能改账号，请连后端'); return; }
+    if (!Api.isRemote()) {
+      // 离线演示模式：账号存在本机浏览器
+      const src = initLocalAccounts();
+      if (isNew) {
+        if (!pass) { toast('请设置初始口令（至少 6 位）'); return; }
+        src.push({ user: item.user, name: item.name, role: item.role, status: item.status, perms: item.perms, pass: pass });
+      } else {
+        const t = src.filter(x => x.user === item.user)[0];
+        if (!t) { toast('账号未找到'); return; }
+        Object.assign(t, item);
+        if (pass) t.pass = pass;
+      }
+      closeModal();
+      Store.save();
+      render();
+      toast(isNew ? '账号已创建：' + item.user + '（本机）' : '账号已保存（本机）');
+      return;
+    }
     try {
       await Api.call('adminAccountSave', { item, isNew });
       closeModal();
@@ -513,9 +568,16 @@ function editAccount(user) {
 
 /* 列表里一键启停，不用进编辑弹层 */
 async function toggleAccountStatus(user, to) {
-  const a = (S.accounts || []).filter(x => x.user === user)[0];
+  const a = listAccounts().filter(x => x.user === user)[0];
   if (!a) { toast('账号未找到'); return; }
   if (user === 'admin') { toast('超级管理员账号不能停用'); return; }
+  if (!Api.isRemote()) {
+    a.status = to;
+    Store.save();
+    render();
+    toast(a.user + ' 已' + to + '（本机）');
+    return;
+  }
   try {
     await Api.call('adminAccountSave', { item: { user: a.user, name: a.name, role: a.role, perms: a.perms, status: to } });
     S.accounts = null;
@@ -531,6 +593,13 @@ async function deleteAccount(user) {
     $('#doDel').onclick = () => { closeModal(); resolve(true); };
   });
   if (!ok) return;
+  if (!Api.isRemote()) {
+    D.accounts = initLocalAccounts().filter(x => x.user !== user);
+    Store.save();
+    render();
+    toast('已删除 ' + user + '（本机）');
+    return;
+  }
   try {
     await Api.call('adminAccountDelete', { user });
     S.accounts = null;
@@ -1266,7 +1335,9 @@ async function assignOrder(id) {
   const cid = sel ? sel.value : '';
   const cls = D.classes.filter(c => c.id === cid)[0];
   const o = D.orders.filter(x => x.id === id)[0];
-  if (!cls || !o) return;
+  if (!o) { toast('订单未找到'); return; }
+  if (!cid) { toast('请先在下拉里选择要分配的班级'); if (sel) sel.focus(); return; }
+  if (!cls) { toast('班级不存在，可能已被删除'); return; }
   if (Api.isRemote()) {
     try {
       const r = await Api.call('adminAssign', { orderId: id, classId: cid });
@@ -1734,7 +1805,8 @@ function bindSideLinks() {
 /* 菜单按账号权限显示：没有的模块直接不出现，避免点进去看报错 */
 const MODULE_PERM = { contents: '内容', cases: '内容', site: '内容', projects: '项目', orders: '订单', classes: '分班', roles: '权限', stats: '统计' };
 function applyPerms() {
-  const perms = Api.perms || [];
+  // 离线演示模式按当前登录账号的权限显示；没登录信息时给全量，避免只剩「概览」
+  const perms = (Api.perms && Api.perms.length) ? Api.perms : ALL_PERMS;
   document.querySelectorAll('#nav a').forEach(a => {
     const need = MODULE_PERM[a.dataset.m];
     a.style.display = (!need || perms.indexOf(need) > -1) ? '' : 'none';
@@ -1743,13 +1815,15 @@ function applyPerms() {
   if (cur && cur.style.display === 'none') S.m = 'overview';
   // 重置演示数据会清空全部订单，只有超级管理员看得到
   const rst = document.querySelector('#resetLink');
-  if (rst) rst.style.display = (Api.isRemote() && Api.role !== '超级管理员') ? 'none' : '';
+  if (rst) rst.style.display = (Api.role && Api.role !== '超级管理员') ? 'none' : '';
 }
 
 function paintWho() {
   const el = document.querySelector('#whoName');
   if (!el) return;
-  const me = Api.isRemote() ? { name: Api.name || '管理员', role: Api.role || '' } : { name: '李康', role: '超级管理员' };
+  const me = Api.isRemote()
+    ? { name: Api.name || '管理员', role: Api.role || '' }
+    : (Auth.me() || { name: '李康', role: '超级管理员' });
   el.textContent = me.name + (me.role ? ' · ' + me.role : '');
 }
 
@@ -1779,13 +1853,15 @@ async function enterApp() {  const gate = document.querySelector('#gate');
   if (Api.isRemote() && (!Api.perms || !Api.perms.length)) {
     try { const me = await Api.call('adminMe', {}); Api.perms = me.perms || []; Api.role = me.role || ''; Api.name = me.name || ''; } catch (e) {}
   }
-  applyPerms();
-  paintWho();
-
   if (!Api.isRemote()) {
     const restored = Store.load();
     if (restored) setTimeout(() => toast('已恢复本机保存的数据'), 300);
+    initLocalAccounts();
+    const me = Auth.me();
+    if (me) { Api.perms = me.perms || []; Api.role = me.role || ''; Api.name = me.name || ''; }
   }
+  applyPerms();
+  paintWho();
 
   paintStoreTip();
   render();
@@ -1812,13 +1888,15 @@ function bindGate() {
       }
       return;
     }
-    if (Auth.login(user, pwd.value)) {
+    const r = Auth.login(user, pwd.value);
+    if (r.ok) {
+      Api.perms = r.perms; Api.role = r.role; Api.name = r.name;
       tipEl.classList.remove('err');
-      tipEl.textContent = '离线演示口令 sdca2026';
+      tipEl.textContent = '登录成功：' + r.name + '（' + (r.role || '演示账号') + '）';
       enterApp();
     } else {
       tipEl.classList.add('err');
-      tipEl.textContent = '口令不正确，请重新输入（演示口令 sdca2026）';
+      tipEl.textContent = r.msg + '（演示口令统一 sdca2026）';
       pwd.value = '';
       pwd.focus();
     }
