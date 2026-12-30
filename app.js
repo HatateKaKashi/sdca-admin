@@ -221,7 +221,9 @@ function viewOverview() {
 
 /* ---------------- 内容管理 ---------------- */
 function viewContents() {
-  const list = D.contents.filter(c => S.contentStatus === '全部' || c.status === S.contentStatus);
+  // 老数据没有 status 字段，按「公告」处理，别让筛选把默认内容全滤掉
+  const kind = c => (c.status === '新闻' ? '新闻' : '公告');
+  const list = D.contents.filter(c => S.contentStatus === '全部' || kind(c) === S.contentStatus);
   return `
   <div class="filters">
     ${['全部', '公告', '新闻'].map(v => `<span class="chip ${S.contentStatus === v ? 'on' : ''}" data-cfilter="${v}">${v}</span>`).join('')}
@@ -235,7 +237,7 @@ function viewContents() {
       ${list.map(c => `<tr>
         <td>${esc(c.title)}</td>
         <td class="muted">${esc(c.cat)}</td>
-        <td>${c.status === '新闻' ? '<span class="st done">新闻</span>' : '<span class="st">公告</span>'}</td>
+        <td>${kind(c) === '新闻' ? '<span class="st done">新闻</span>' : '<span class="st">公告</span>'}</td>
         <td class="muted num">${c.views}</td>
         <td class="muted num">${esc(c.date)}</td>
         <td><span class="link" data-editcontent="${c.id}">编辑</span></td>
@@ -343,18 +345,22 @@ function viewClasses() {
     <table class="tbl">
       <thead><tr><th>订单号</th><th>学员</th><th>项目</th><th>提交</th><th>分配到班级</th><th></th></tr></thead>
       <tbody>
-      ${wait.map(o => `<tr>
+      ${wait.map(o => {
+        // 只列本项目对应的班级，避免把书法学员分到声乐班
+        const fit = D.classes.filter(c => projBase(c.name) === projBase(o.name));
+        const opts = (fit.length ? fit : D.classes).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+        return `<tr>
         <td class="muted num">${o.id}</td>
         <td>${esc(o.student ? o.student.name : '李明')}</td>
-        <td>${esc(o.name)}</td>
+        <td>${esc(o.name)}${fit.length ? '' : '<div class="muted" style="font-size:11px">暂无本项目班级，先到下方新建</div>'}</td>
         <td class="muted num">${esc(o.time || '刚刚')}</td>
         <td>
           <select data-assignsel="${o.id}" style="border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12px;font-family:inherit">
-            ${D.classes.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}
+            ${opts}
           </select>
         </td>
         <td><button class="btn small primary" data-assign="${o.id}">确认分班</button></td>
-      </tr>`).join('') || '<tr><td colspan="6" class="emptystate">没有待分班订单</td></tr>'}
+      </tr>`; }).join('') || '<tr><td colspan="6" class="emptystate">没有待分班订单</td></tr>'}
       </tbody>
     </table>
   </div>
@@ -411,7 +417,7 @@ function viewRoles() {
         <td>${esc(a.name)}<div class="muted" style="font-size:12px">${esc(a.role || roleLabel(a.perms))}</div></td>
         <td class="muted">${(a.perms || []).map(p => `<span class="p">${p}</span>`).join(' ')}</td>
         <td>${a.status === '停用' ? '<span class="st closed">停用</span>' : '<span class="st done">启用</span>'}</td>
-        <td>${canEdit ? `<span class="link" data-acc="${esc(a.user)}">编辑</span>${a.user === 'admin' ? '' : ` · <span class="link" data-accdel="${esc(a.user)}">删除</span>`}` : ''}</td>
+        <td>${canEdit ? `<span class="link" data-acc="${esc(a.user)}">编辑</span>${a.user === 'admin' ? '' : ` · <span class="link" data-accst="${esc(a.user)}" data-to="${a.status === '停用' ? '启用' : '停用'}">${a.status === '停用' ? '启用' : '停用'}</span> · <span class="link" data-accdel="${esc(a.user)}">删除</span>`}` : ''}</td>
       </tr>`).join('') || '<tr><td colspan="5" class="muted">还没有账号</td></tr>'}
       </tbody>
     </table>
@@ -435,49 +441,87 @@ async function loadAccounts() {
 function editAccount(user) {
   const a = (S.accounts || []).filter(x => x.user === user)[0] || { user: '', name: '', role: '', perms: [], status: '启用', pass: '' };
   const isNew = !user;
+  const isAdmin = a.user === 'admin';
   openModal(`
     <h3>${isNew ? '新建账号' : '编辑账号 · ' + esc(a.user)}</h3>
     <div class="grid2">
-      <div class="field"><label>登录账号</label><input id="accUser" value="${esc(a.user)}" ${isNew ? '' : 'disabled'} placeholder="字母开头，如 jiaowu"></div>
+      <div class="field"><label>登录账号</label><input id="accUser" value="${esc(a.user)}" ${isNew ? '' : 'disabled'} placeholder="字母开头，3-20 位，如 jiaowu"></div>
       <div class="field"><label>姓名</label><input id="accName" value="${esc(a.name)}" placeholder="真实姓名"></div>
-      <div class="field"><label>角色名</label><input id="accRole" value="${esc(a.role)}" placeholder="如 教务专员"></div>
+      <div class="field"><label>角色名（按勾选自动填）</label><input id="accRole" value="${esc(a.role)}" placeholder="如 教务专员"></div>
       <div class="field"><label>状态</label><select id="accStatus">
         <option value="启用" ${a.status !== '停用' ? 'selected' : ''}>启用</option>
         <option value="停用" ${a.status === '停用' ? 'selected' : ''}>停用</option>
       </select></div>
-      <div class="field"><label>${isNew ? '初始口令' : '重置口令（留空不改）'}</label><input id="accPass" value="" placeholder="${isNew ? '至少 6 位' : '不修改请留空'}"></div>
+      <div class="field"><label>${isNew ? '初始口令（≥6 位）' : '重置口令（留空不改）'}</label><input id="accPass" value="" placeholder="${isNew ? '至少 6 位' : '不修改请留空'}"></div>
     </div>
     <div class="field"><label>可操作模块</label>
       <div style="display:flex;gap:14px;flex-wrap:wrap">
         ${ALL_PERMS.map(p => `<label style="display:flex;align-items:center;gap:6px"><input type="checkbox" class="accPerm" value="${p}" ${(a.perms || []).indexOf(p) > -1 ? 'checked' : ''}>${p}</label>`).join('')}
       </div>
+      <div class="muted" id="accPreview" style="margin-top:8px;font-size:12px"></div>
+      <div class="muted" style="
+        margin-top:4px;font-size:12px">内容 = 首页配置 / 内容管理 / 培训案例；项目 = 项目管理；订单 = 订单核对；分班 = 分班管理；权限 = 本页；统计 = 统计报表。${isAdmin ? '超级管理员必须保留「权限」，且不能停用。' : ''}</div>
     </div>
     <div class="acts">
       <button class="btn" data-close>取消</button>
       <button class="btn primary" id="doAcc">${isNew ? '创建' : '保存'}</button>
     </div>
   `);
+  const picked = () => ALL_PERMS.filter(p => {
+    const el = document.querySelector('.accPerm[value="' + p + '"]');
+    return !!(el && el.checked);
+  });
+  const autoLabel = ps => (ps.length === ALL_PERMS.length ? '超级管理员' : (ps.join(' / ') || '无权限'));
+  const syncPreview = () => {
+    const ps = picked();
+    const roleEl = $('#accRole');
+    $('#accPreview').textContent = '当前勾选：' + autoLabel(ps) + '（' + ps.length + '/' + ALL_PERMS.length + ' 个模块）';
+    if (!roleEl.dataset.touched) roleEl.value = autoLabel(ps);
+  };
+  document.querySelectorAll('.accPerm').forEach(x => x.addEventListener('change', syncPreview));
+  $('#accRole').addEventListener('input', e => { e.target.dataset.touched = '1'; });
+  if (a.role) $('#accRole').dataset.touched = '1';
+  syncPreview();
   $('#doAcc').onclick = async () => {
     const item = {
       user: $('#accUser').value.trim(),
       name: $('#accName').value.trim(),
       role: $('#accRole').value.trim(),
       status: $('#accStatus').value,
-      perms: Array.from(document.querySelectorAll('.accPerm')).filter(x => x.checked).map(x => x.value)
+      perms: picked()
     };
     const pass = $('#accPass').value.trim();
     if (pass) item.pass = pass;
     if (!item.name) { toast('姓名不能为空'); return; }
+    if (!item.user) { toast('登录账号不能为空'); return; }
+    if (!/^[a-zA-Z][a-zA-Z0-9_]{2,19}$/.test(item.user)) { toast('账号需字母开头，3-20 位字母数字下划线'); return; }
+    if (pass && pass.length < 6) { toast('口令至少 6 位'); return; }
+    if (isNew && (S.accounts || []).some(x => x.user === item.user)) { toast('账号 ' + item.user + ' 已存在，请直接编辑它'); return; }
     if (!item.perms.length) { toast('至少勾选一个模块'); return; }
+    if (isAdmin && item.perms.indexOf('权限') < 0) { toast('超级管理员必须保留「权限」模块'); return; }
+    if (isAdmin && item.status === '停用') { toast('超级管理员账号不能停用'); return; }
     if (!Api.isRemote()) { toast('离线演示模式不能改账号，请连后端'); return; }
     try {
-      await Api.call('adminAccountSave', { item });
+      await Api.call('adminAccountSave', { item, isNew });
       closeModal();
       S.accounts = null;
       render();
-      toast(isNew ? '账号已创建' : '账号已保存');
+      toast(isNew ? '账号已创建：' + item.user : '账号已保存');
     } catch (e) { toast('保存失败：' + e.message); }
   };
+}
+
+/* 列表里一键启停，不用进编辑弹层 */
+async function toggleAccountStatus(user, to) {
+  const a = (S.accounts || []).filter(x => x.user === user)[0];
+  if (!a) { toast('账号未找到'); return; }
+  if (user === 'admin') { toast('超级管理员账号不能停用'); return; }
+  try {
+    await Api.call('adminAccountSave', { item: { user: a.user, name: a.name, role: a.role, perms: a.perms, status: to } });
+    S.accounts = null;
+    render();
+    toast(a.user + ' 已' + to);
+  } catch (e) { toast('操作失败：' + e.message); }
 }
 
 async function deleteAccount(user) {
@@ -1037,15 +1081,16 @@ document.addEventListener('click', e => {
   const delRow = e.target.closest('.delrow');
   if (delRow) { const row = delRow.closest('[data-trow],[data-lrow]'); if (row) row.remove(); return; }
 
-  const t = e.target.closest('[data-m],[data-jump],[data-otab],[data-cfilter],[data-pcat],[data-ccat],[data-order],[data-confirm],[data-reject],[data-assign],[data-closeorder],[data-newclass],[data-editclass],[data-zoom],[data-newproject],[data-editproject],[data-newcontent],[data-editcontent],[data-newcase],[data-editcase],[data-delcase],[data-close],[data-export],[data-bpick],[data-pickid],[data-pickcancel],[data-bclear]');
+  const t = e.target.closest('[data-m],[data-jump],[data-otab],[data-cfilter],[data-pcat],[data-ccat],[data-order],[data-confirm],[data-reject],[data-assign],[data-closeorder],[data-newclass],[data-editclass],[data-zoom],[data-newproject],[data-editproject],[data-newcontent],[data-editcontent],[data-newcase],[data-editcase],[data-delcase],[data-close],[data-export],[data-bpick],[data-pickid],[data-pickcancel],[data-bclear],[data-newacc],[data-acc],[data-accst],[data-accdel]');
   if (!t) return;
 
   if (t.dataset.zoom) { zoomShot(t.dataset.zoom); return; }
   if (t.dataset.closeorder) { showClose(t.dataset.closeorder); return; }
-  if (t.dataset.newclass) { editClass(null); return; }
+  if (t.dataset.newclass !== undefined) { editClass(null); return; }
   if (t.dataset.editclass) { editClass(t.dataset.editclass); return; }
   if (t.dataset.newacc !== undefined) { editAccount(null); return; }
   if (t.dataset.acc) { editAccount(t.dataset.acc); return; }
+  if (t.dataset.accst !== undefined) { toggleAccountStatus(t.dataset.accst, t.dataset.to); return; }
   if (t.dataset.accdel) { deleteAccount(t.dataset.accdel); return; }
 
   if (t.dataset.m) { S.m = t.dataset.m; S.kw = ''; render(); return; }
@@ -1081,11 +1126,11 @@ document.addEventListener('click', e => {
   if (t.dataset.confirm) { confirmPay(t.dataset.confirm); return; }
   if (t.dataset.reject) { showReject(t.dataset.reject); return; }
   if (t.dataset.assign) { assignOrder(t.dataset.assign); return; }
-  if (t.dataset.newproject) { showProject(null); return; }
+  if (t.dataset.newproject !== undefined) { showProject(null); return; }
   if (t.dataset.editproject) { showProject(t.dataset.editproject); return; }
-  if (t.dataset.newcontent) { showContent(null); return; }
+  if (t.dataset.newcontent !== undefined) { showContent(null); return; }
   if (t.dataset.editcontent) { showContent(t.dataset.editcontent); return; }
-  if (t.dataset.newcase) { showCase(null); return; }
+  if (t.dataset.newcase !== undefined) { showCase(null); return; }
   if (t.dataset.editcase) { showCase(t.dataset.editcase); return; }
   if (t.dataset.delcase) { delCase(t.dataset.delcase); return; }
   if (t.hasAttribute('data-close')) { closeModal(); return; }
@@ -1093,17 +1138,20 @@ document.addEventListener('click', e => {
 
 document.addEventListener('input', e => {
   const s = e.target.dataset.search;
-  if (s === 'order') { S.kw = e.target.value; filterOrders(e.target.value); }
+  if (!s) return;
+  S.kw = e.target.value;
+  filterRows(e.target.value);
 });
 
-function filterOrders(kw) {
-  // 局部重排，不重新渲染整个模块，避免输入框失焦
-  const rows = Array.from(document.querySelectorAll('.tbl tbody tr'));
+/* 搜索框就地过滤当前表格行，不整页重渲染，避免输入框失焦 */
+function filterRows(kw) {
+  const rows = Array.from(document.querySelectorAll('#view .tbl tbody tr'));
+  const k = String(kw || '').trim();
   rows.forEach(tr => {
-    const txt = tr.textContent;
-    tr.style.display = !kw || txt.indexOf(kw) > -1 ? '' : 'none';
+    tr.style.display = !k || tr.textContent.indexOf(k) > -1 ? '' : 'none';
   });
 }
+function filterOrders(kw) { filterRows(kw); }
 
 /* 订单详情 */
 function shotSrc(p) {
@@ -1511,7 +1559,7 @@ function showProject(id) {
     };
     if (Api.isRemote()) {
       try {
-        const r = await Api.call('adminProjectSave', { item: Object.assign({ id: p ? p.id : null }, payload) });
+        const r = await Api.call('adminProjectSave', { item: Object.assign(p ? { id: p.id } : {}, payload) });
         if (p) Object.assign(p, r); else D.projects.unshift(r);
         closeModal();
         render();
@@ -1570,7 +1618,7 @@ function showCase(id) {
     };
     if (Api.isRemote()) {
       try {
-        const r = await Api.call('adminCaseSave', { item: Object.assign({ id: c ? c.id : null }, payload) });
+        const r = await Api.call('adminCaseSave', { item: Object.assign(c ? { id: c.id } : {}, payload) });
         if (c) Object.assign(c, r); else { D.cases = D.cases || []; D.cases.unshift(r); }
         closeModal();
         render();
@@ -1594,7 +1642,12 @@ function showCase(id) {
 async function delCase(id) {
   const c = (D.cases || []).filter(x => x.id === id)[0];
   if (!c) return;
-  if (!window.confirm('删除案例「' + c.name + '」？学员端首页与案例列表会同步消失。')) return;
+  const ok = await new Promise(resolve => {
+    openModal(`<h3>删除案例</h3><p>确认删除「<b>${esc(c.name)}</b>」？学员端首页与案例列表会同步消失。</p>
+      <div class="acts"><button class="btn" data-close>取消</button><button class="btn danger" id="doDelCase">确认删除</button></div>`);
+    $('#doDelCase').onclick = () => { closeModal(); resolve(true); };
+  });
+  if (!ok) return;
   if (Api.isRemote()) {
     try {
       await Api.call('adminCaseDelete', { id });
@@ -1634,7 +1687,7 @@ function showContent(id) {
     };
     if (Api.isRemote()) {
       try {
-        const r = await Api.call('adminContentSave', { item: Object.assign({ id: c ? c.id : null }, payload) });
+        const r = await Api.call('adminContentSave', { item: Object.assign(c ? { id: c.id } : {}, payload) });
         if (c) Object.assign(c, r); else D.contents.unshift(r);
         closeModal();
         render();
